@@ -197,6 +197,31 @@ def look():
     return since, int(os.environ.get('AERO_REDO_PER_DAY') or d.get('redo_per_day') or 5)
 
 
+def silent_window():
+    """(from, to) as timestamps: recordings made in this window have no sound (look.json "silent"; 2026-11-26 to 2026-11-27 21:37 Taiwan
+    time a code comment had swallowed the music of the tours). They are recorded again before any other film (the user, 2026-11-27)."""
+    try:
+        import datetime
+        d = json.load(open(os.path.join(PKG, '_tools', 'look.json'), encoding='utf-8')).get('silent') or {}
+        f = lambda t: datetime.datetime.fromisoformat(str(t).replace('Z', '+00:00')).timestamp()
+        return (f(d['from']), f(d['to'])) if d.get('from') and d.get('to') else None
+    except Exception: return None
+
+
+def is_silent(name, win=None):
+    win = win or silent_window(); t = rec_time(name)
+    return bool(win and t and win[0] <= t < win[1])
+
+
+def complete_places():
+    """places whose four 5-minute films are all on YouTube in a current recording (the package's _tools/film_look.py): their 30-minute film
+    may be recorded (the user, 2026-11-27 22:33); None when it cannot be told (then nothing is held back)"""
+    try:
+        sys.path.insert(0, os.path.join(PKG, '_tools')); import film_look
+        return film_look.complete_places(PKG, os.path.join(V7, 'tours_out'))
+    except Exception: return None
+
+
 def on_youtube():
     try: up = json.load(open(os.path.join(PKG, '_tools', 'youtube_uploaded.json'), encoding='utf-8'))
     except Exception: up = {}
@@ -251,7 +276,8 @@ def one_run(allj, todo, limit):
     ev = [j for g in sorted(pick, key=groups.index) for j in g] + other[:PER_EVENING['other']]
     src = short_sources()                     # films a Short is cut from first (the user, 2026-11-26), then the ones already set aside here
     bare = bare_on_youtube()                  # but films without the dashboard on YouTube before all others (the user, 2026-11-27)
-    again.sort(key=lambda j: (j['name'] not in bare, j['name'] not in src, j['name'] in old))
+    win = silent_window()                     # and films recorded without sound (2026-11-26/27) before everything else (the user, 2026-11-27)
+    again.sort(key=lambda j: (not is_silent(j['name'], win), j['name'] not in bare, j['name'] not in src, j['name'] in old))
     run = ev[:limit] + again[:redo]
     for j in run:
         if j['name'] in old: set_aside_old(j['name'], since)
@@ -384,6 +410,7 @@ def main():
     ap.add_argument('--limit', type=int, default=0, help='record at most this many tours in this run (0 = all that are left)')
     ap.add_argument('--no-routes', action='store_true', help='leave out the route films (data/routes)')
     ap.add_argument('--same-window', action='store_true', help='record every film in one browser window (by default each film gets a fresh window)')
+    ap.add_argument('--silent', action='store_true', help='record again every film recorded without sound (_tools/look.json "silent"); with --long, the long editions')
     ap.add_argument('--long', default='', help='record a long edition (data/tours_long, YouTube only) into tours_out/long/: a place id, name or number, or "all"')
     args = ap.parse_args()
     if not os.path.exists(os.path.join(V7, 'index.html')): sys.exit('✗ run this from the studio/ folder inside the AERO Explorer v7 package')
@@ -396,12 +423,31 @@ def main():
             if args.long == 'daily': say('no long edition to record (data/tours_long/index.json)'); return
             sys.exit(f'✗ no long edition matches "{args.long}" (data/tours_long/index.json)')
     else: allj = [] if args.serve else make_jobs(args)
-    todo = [j for j in allj if args.force or not recorded(j['name'])]
+    if args.silent:                                           # films recorded without sound: set aside (nothing deleted) and record again
+        win = silent_window(); since, _ = look()
+        todo = [j for j in allj if win and is_silent(j['name'], win)]
+        if args.long and todo:                                # a long film again only once its place's four new 5-minute films are up
+            ok = complete_places()
+            if ok is not None:
+                wait = [j for j in todo if j['place'] not in ok]; todo = [j for j in todo if j['place'] in ok]
+                if wait: say(f'{len(wait)} long film(s) without sound wait for their place\'s four new 5-minute films: ' + ', '.join(j['place'] for j in wait))
+        if not todo: say('no film recorded without sound is left' + (' (long editions)' if args.long else '')); return
+        say(f'{len(todo)} film(s) recorded without sound: recording them again')
+        for j in todo: set_aside_old(j['name'], since)
+    todo = [j for j in allj if args.force or not recorded(j['name'])] if not args.silent else todo
     left = len(todo)
-    if args.long == 'daily':                                  # one long film in Taiwan and one abroad each evening
+    if args.long == 'daily' and not args.silent:              # one long film in Taiwan and one abroad each evening
+        since, _ = look(); ok = complete_places()
+        old = [j for j in allj if recorded(j['name']) and since and (rec_time(j['name']) or since) < since]     # an old look or no sound: recorded again
+        todo = todo + [j for j in old if j not in todo]
+        if ok is not None:                                    # only places whose four new 5-minute films are on YouTube (2026-11-27 22:33)
+            wait = sorted({j['place'] for j in todo if j['place'] not in ok}); todo = [j for j in todo if j['place'] in ok]
+            if wait: say('long films waiting for their place\'s four new 5-minute films on YouTube: ' + ', '.join(wait))
         todo = [j for j in todo if is_tw(j['place'])][:LONG_PER_EVENING['tw']] + [j for j in todo if not is_tw(j['place'])][:LONG_PER_EVENING['world']]
-        if not todo: say('every long edition is recorded (tours_out/long)'); return
-    if args.limit > 0: todo = one_run(allj, todo, args.limit)       # one evening's new films + a few old-look films to replace
+        for j in todo:
+            if recorded(j['name']): set_aside_old(j['name'], since)
+        if not todo: say('no long film to record tonight (tours_out/long)'); return
+    if args.limit > 0 and not args.silent: todo = one_run(allj, todo, args.limit)       # one evening's new films + a few old-look films to replace
     if args.list or (not args.serve and not todo):
         for j in allj: say(('  done ' if recorded(j['name']) else '  todo '), j['name'], '·', j['title'])
         say(f'{len(allj)} tour(s), {len(todo)} to record (about {len(todo) * 6.5 / 60:.1f} h)');
