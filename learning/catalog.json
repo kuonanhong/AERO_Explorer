@@ -5,314 +5,6 @@
   "scope": "原始教材下載、人工整理導讀與本地檢索。外部資源提供摘要與來源連結，未鏡像所有連出網站；Drone Map提供官方流程導讀與入口，未匯入登入資料或即時空域。",
   "materials": [
     {
-      "id": "approved-models",
-      "title": "無人機廠牌與型號",
-      "path": "materials/course/approved-models.pdf",
-      "type": "pdf",
-      "bytes": 84321,
-      "sha256": "f5bf963a4e2668672dc4293806b1c193c552f84f374c3c8ef83a6155a5a04506",
-      "topics": [
-        "機型",
-        "資安"
-      ],
-      "description": "資料統計截至民國115年5月7日的無人機產品資安檢測與審驗廠牌、型號及安全等級表。",
-      "originalName": "無人機廠牌與型號.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 3,
-      "summary": "資料統計截至民國115年5月7日的無人機產品資安檢測與審驗廠牌、型號及安全等級表。",
-      "category": "course"
-    },
-    {
-      "id": "course-0919",
-      "title": "9/19 課程簡報：證照與術科",
-      "path": "materials/course/course-0919.pdf",
-      "type": "pdf",
-      "bytes": 1554459,
-      "sha256": "8f9a4995aea3f8b3165d5ec5758b777f0222324bea26914dd39374bafa3daff0",
-      "topics": [
-        "飛前檢查",
-        "四面停懸",
-        "8字",
-        "證照",
-        "flight"
-      ],
-      "description": "介紹證照分級、定位與一般模式、飛前檢查、四面停懸、8字水平圓及側面前進後退。法規段落為教材版本，實際作業需核對主管機關最新公告。",
-      "originalName": "9_19課程簡報.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 20,
-      "summary": "介紹證照分級、定位與一般模式、飛前檢查、四面停懸、8字水平圓及側面前進後退。法規段落為教材版本，實際作業需核對主管機關最新公告。",
-      "category": "course"
-    },
-    {
-      "id": "drone-principles",
-      "title": "無人機及法規講義",
-      "path": "materials/course/drone-principles.pdf",
-      "type": "pdf",
-      "bytes": 24589443,
-      "sha256": "b109fed653ad6e269fb8e1195174617aad9fd06f4c096822551df862074492ed",
-      "topics": [
-        "構造",
-        "飛行原理",
-        "導航",
-        "法規",
-        "flight"
-      ],
-      "description": "涵蓋無人機類型、機體與飛控、導航、通訊、電池、飛行原理與應用，以及操作證、空域與註冊介紹。",
-      "originalName": "無人機及法規講義.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 61,
-      "summary": "涵蓋無人機類型、機體與飛控、導航、通訊、電池、飛行原理與應用，以及操作證、空域與註冊介紹。",
-      "category": "course"
-    },
-    {
-      "id": "course-1031",
-      "title": "10/31 簡報：機型、任務與開源工作流程",
-      "path": "materials/course/course-1031.pptx",
-      "type": "pptx",
-      "bytes": 1790172,
-      "sha256": "e6cb0b2ed5f686ef98eb5a18b9775275efa813087bdd1030b4234a3a9b2696a1",
-      "topics": [
-        "機型比較",
-        "測繪",
-        "QGroundControl",
-        "WebODM",
-        "QGIS",
-        "mapping",
-        "gis"
-      ],
-      "description": "比較消費、專業與行業機型及任務能力，並示範飛行拍攝、攝影測量、圖資巡檢工作流程；價格與規格保留教材當時版本。",
-      "originalName": "10.31簡報.pptx",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 21,
-      "summary": "比較消費、專業與行業機型及任務能力，並示範飛行拍攝、攝影測量、圖資巡檢工作流程；價格與規格保留教材當時版本。",
-      "category": "course"
-    },
-    {
-      "id": "advanced-g3",
-      "title": "高級第三組術科教材",
-      "path": "materials/course/advanced-g3.pdf",
-      "type": "pdf",
-      "bytes": 5864019,
-      "sha256": "5b9c8ce4927b96bc6e25a89d4b073a53b938ce3e84ad70856146621a01cc3cbb",
-      "topics": [
-        "任務規劃",
-        "興趣點",
-        "矩形航線",
-        "緊急處置",
-        "flight"
-      ],
-      "description": "包含飛前檢查、航點與地理圍欄設定、四面停懸、8字水平圓、矩形航線、興趣點飛行與飛後檢查。",
-      "originalName": "高級第三組.PDF",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 11,
-      "summary": "包含飛前檢查、航點與地理圍欄設定、四面停懸、8字水平圓、矩形航線、興趣點飛行與飛後檢查。",
-      "category": "course"
-    },
-    {
-      "id": "emergency-procedures",
-      "title": "005D 緊急處置程序問答",
-      "path": "materials/course/emergency-procedures.pdf",
-      "type": "pdf",
-      "bytes": 2044303,
-      "sha256": "1d000786f09c60401b220b0dffd6d8999af8368555221cec7023c5dbe08dc4e5",
-      "topics": [
-        "緊急處置",
-        "動力異常",
-        "GNSS",
-        "flight"
-      ],
-      "description": "掃描式教材，整理動力／電力、導航及訊號異常等情境的辨識與應處參考。",
-      "originalName": "005D-緊急處置程序問答.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 4,
-      "summary": "掃描式教材，整理動力／電力、導航及訊號異常等情境的辨識與應處參考。",
-      "category": "course"
-    },
-    {
-      "id": "course-info",
-      "title": "課程資訊一",
-      "path": "materials/course/course-info.pdf",
-      "type": "pdf",
-      "bytes": 620239,
-      "sha256": "cf993ffb5b40c20a3fc756180ce4728fe9fdc474b379d56440b4cb68251c56a7",
-      "topics": [
-        "課程",
-        "巡檢",
-        "空拍"
-      ],
-      "description": "115年無人機巡邏檢查應用班第01期課程明細：60小時、模擬器、組裝、空拍、剪輯與成果討論；包含訓練單位公開聯絡資訊。",
-      "originalName": "課程資訊ㄧ.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 3,
-      "summary": "115年無人機巡邏檢查應用班第01期課程明細：60小時、模擬器、組裝、空拍、剪輯與成果討論；包含訓練單位公開聯絡資訊。",
-      "category": "course"
-    },
-    {
-      "id": "suantou-training-site",
-      "title": "蒜頭公園室外課空照圖",
-      "path": "materials/course/suantou-training-site.jpg",
-      "type": "jpg",
-      "bytes": 201720,
-      "sha256": "0f4c8893c2436adc225ceeab3b8d573f04bd73226b217d38188602651f18cdd7",
-      "topics": [
-        "場地",
-        "環境調查",
-        "mapping",
-        "gis"
-      ],
-      "description": "課程戶外練習場地的空照參考圖，可搭配環境調查與場地辨識。",
-      "originalName": "無人機蒜頭公園室外課空照圖.jpg",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "summary": "課程戶外練習場地的空照參考圖，可搭配環境調查與場地辨識。",
-      "category": "course"
-    },
-    {
-      "id": "course-info-2",
-      "title": "課程資訊二",
-      "path": "materials/course/course-info-2.png",
-      "type": "png",
-      "bytes": 312489,
-      "sha256": "a03e1c4288faf9283e5e4efb8b3152198602bbfa992a376c1212d5082f259167",
-      "topics": [
-        "課程"
-      ],
-      "description": "使用者提供的課程資訊圖片。",
-      "originalName": "課程資訊二.png",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "summary": "使用者提供的課程資訊圖片。",
-      "category": "course"
-    },
-    {
-      "id": "under-2kg",
-      "title": "2公斤以下術科教材",
-      "path": "materials/course/under-2kg.pdf",
-      "type": "pdf",
-      "bytes": 5812853,
-      "sha256": "3fc4c262f6ed608ec00c94df2b01ebc1ce86549e8d0ba28566c4336a902c35e6",
-      "topics": [
-        "飛前檢查",
-        "基礎操控",
-        "術科",
-        "flight"
-      ],
-      "description": "2公斤以下級距的術科項目、操控與檢查參考教材。",
-      "originalName": "2公斤以下.PDF",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 8,
-      "summary": "2公斤以下級距的術科項目、操控與檢查參考教材。",
-      "category": "course"
-    },
-    {
-      "id": "course-poster",
-      "title": "無人機巡邏檢查應用班第01期",
-      "path": "materials/course/course-poster.jpg",
-      "type": "jpg",
-      "bytes": 204474,
-      "sha256": "94d7443ab71ebad35be7dd0073a20f765567d3c082e2b8dcd74bb08fd07fa36b",
-      "topics": [
-        "課程"
-      ],
-      "description": "使用者提供的班別與課程宣傳資訊圖。",
-      "originalName": "無人機巡邏檢查應用班第01期.jpg",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "summary": "使用者提供的班別與課程宣傳資訊圖。",
-      "category": "course"
-    },
-    {
-      "id": "advanced-all",
-      "title": "高級全考科",
-      "path": "materials/course/advanced-all.pdf",
-      "type": "pdf",
-      "bytes": 15936957,
-      "sha256": "63da0d252734870c1ffb65babf19982f3aab12624f427a7a5ba9efd03fe02025",
-      "topics": [
-        "術科",
-        "高級",
-        "flight"
-      ],
-      "description": "33頁掃描式高級術科參考教材；保留原始圖表供逐頁查閱。",
-      "originalName": "高級全考科.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 33,
-      "summary": "33頁掃描式高級術科參考教材；保留原始圖表供逐頁查閱。",
-      "category": "course"
-    },
-    {
-      "id": "basic-practical",
-      "title": "005D 術科基本級",
-      "path": "materials/course/basic-practical.pdf",
-      "type": "pdf",
-      "bytes": 4958952,
-      "sha256": "1997250690273dbc15ab5c7b80cd47ebfd64419d6bf4c25066a733bf1ad3cdc6",
-      "topics": [
-        "術科",
-        "基礎操控",
-        "flight"
-      ],
-      "description": "9頁掃描式基本級術科教材，保留原始測驗圖表。",
-      "originalName": "005D術科基本級.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 9,
-      "summary": "9頁掃描式基本級術科教材，保留原始測驗圖表。",
-      "category": "course"
-    },
-    {
-      "id": "simulator-setup",
-      "title": "模擬器設定",
-      "path": "materials/course/simulator-setup.pdf",
-      "type": "pdf",
-      "bytes": 1861425,
-      "sha256": "bd3c8e1e237c0484df3a3d91368ba8cdcda056b2a6c70adfd8f02352c6171463",
-      "topics": [
-        "遙控器",
-        "校正",
-        "模擬器",
-        "flight"
-      ],
-      "description": "6頁圖解：辨識8通道操控器、微調與模式開關置中、通道校正、搖桿行程及設定後練習。圖中軟體介面供操作概念對照，未確認與翱祥v2完全相同。",
-      "originalName": "模擬器設定.pdf",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 6,
-      "summary": "6頁圖解：辨識8通道操控器、微調與模式開關置中、通道校正、搖桿行程及設定後練習。圖中軟體介面供操作概念對照，未確認與翱祥v2完全相同。",
-      "category": "course"
-    },
-    {
-      "id": "advanced-g1",
-      "title": "高級第一組術科教材",
-      "path": "materials/course/advanced-g1.pdf",
-      "type": "pdf",
-      "bytes": 5818890,
-      "sha256": "05353180282c5fc602ca7a47671b0e9f5c08611fbbf765c2453e4f7865fec342",
-      "topics": [
-        "航點",
-        "地理圍欄",
-        "燈號航線",
-        "任務模式",
-        "flight"
-      ],
-      "description": "包含飛行任務設定、四面停懸、8字水平圓、燈號識別矩形航線、任務模式飛行及異常處置。",
-      "originalName": "高級第一組.PDF",
-      "sourcePackage": "course-materials",
-      "preview": true,
-      "pages": 11,
-      "summary": "包含飛行任務設定、四面停懸、8字水平圓、燈號識別矩形航線、任務模式飛行及異常處置。",
-      "category": "course"
-    },
-    {
       "id": "assembly-battery-instructions",
       "title": "電池使用說明",
       "path": "materials/assembly/assembly-battery-instructions.jpg",
@@ -692,28 +384,12 @@
   ],
   "packages": [
     {
-      "id": "course-materials",
-      "title": "課程教材・文件包",
-      "path": "downloads/course-documents.zip",
-      "bytes": 51666356,
-      "sha256": "e2adc4975ed871ed1bbd49fb8b9b2ca73903503376482abb2b193d005558ed96",
-      "note": "15份原始教學文件重新打包；原課程ZIP內重複的模擬器改由下方獨立下載。"
-    },
-    {
       "id": "wooden-quadcopter",
       "title": "木製組裝無人機・原始包",
       "path": "downloads/wooden-quadcopter.zip",
       "bytes": 5008966,
       "sha256": "5196720f510754dc9faaddc4a42aec56d8de3b09578bf56b08f4d5394422e5f6",
       "note": "15張原始教學與課堂照片。"
-    },
-    {
-      "id": "aoxiang-simulator-v2",
-      "title": "翱祥模擬器v2・Windows",
-      "path": "downloads/aoxiang-simulator-v2.zip",
-      "bytes": 71655584,
-      "sha256": "7f41fe9034e60d4eaaaaed6fdbb2e9c2c44b3fe90a186aef8536249afc136476",
-      "note": "原始ZIP；完整解壓後使用Drone.exe。無法直接在瀏覽器或macOS執行。"
     }
   ],
   "sources": [
@@ -1154,12 +830,7 @@
         "在網頁模擬器練習轉向與拍攝，記錄偏移、過度修正及再練項目；術科考試依最新公告。"
       ],
       "output": "四面停懸與8字的自評紀錄，附一項下次要改善的操作。",
-      "materialIds": [
-        "simulator-setup",
-        "course-0919",
-        "basic-practical",
-        "under-2kg"
-      ],
+      "materialIds": [],
       "sourceIds": [
         "kb-64-dronecraft",
         "kb-63-drones-en"
@@ -1185,7 +856,6 @@
       ],
       "output": "含來源、座標系統、解析度與誤差說明的測繪成果頁；本網站不執行ODM運算。",
       "materialIds": [
-        "course-1031",
         "aero-4d-sources"
       ],
       "sourceIds": [
@@ -1212,11 +882,7 @@
         "回到模擬任務比對實際操作與計畫，註明軟體模擬未涵蓋的真機條件。"
       ],
       "output": "一份航線草圖與三項異常情境處置討論。",
-      "materialIds": [
-        "advanced-g1",
-        "advanced-g3",
-        "emergency-procedures"
-      ],
+      "materialIds": [],
       "sourceIds": [
         "kb-64-dronecraft",
         "kb-63-drones-en",
@@ -1243,8 +909,6 @@
       ],
       "output": "可交接的GeoJSON／地圖與資料字典；OSM內容依其授權標示出處。",
       "materialIds": [
-        "course-1031",
-        "suantou-training-site",
         "aero-4d-sources"
       ],
       "sourceIds": [
@@ -1272,7 +936,6 @@
       ],
       "output": "一頁成果簡報：任務、方法、圖表、限制、來源及下一步。",
       "materialIds": [
-        "course-1031",
         "aero-4d-sources"
       ],
       "sourceIds": [
@@ -1410,30 +1073,17 @@
   },
   "originalPackages": [
     {
-      "id": "course-materials",
-      "title": "課程教材",
-      "originalFilename": "課程教材.zip",
-      "bytes": 122911568,
-      "sha256": "c8b01a01e8beb19be125d92c1ffe75e92d5fe1de9da89c3a10c077a879f35735",
-      "effectiveFileCount": 16,
-      "nestedSimulatorDuplicate": "193 entries match standalone simulator by path, byte size and CRC32; zip container hashes differ."
-    },
-    {
       "id": "wooden-quadcopter",
       "title": "assembly four axis aircraft 木製組裝無人機",
       "originalFilename": "assembly four axis aircraft 木製組裝無人機.zip",
       "bytes": 5008966,
       "sha256": "5196720f510754dc9faaddc4a42aec56d8de3b09578bf56b08f4d5394422e5f6",
       "effectiveFileCount": 15
-    },
-    {
-      "id": "aoxiang-simulator-v2",
-      "title": "翱祥模擬器v2",
-      "originalFilename": "翱祥模擬器v2.zip",
-      "bytes": 71655584,
-      "sha256": "7f41fe9034e60d4eaaaaed6fdbb2e9c2c44b3fe90a186aef8536249afc136476",
-      "effectiveFileCount": 193,
-      "runtime": "Windows desktop Unity application; Drone.exe; not browser executable."
     }
-  ]
+  ],
+  "withdrawn": {
+    "date": "2026-11-29",
+    "zh": "翱祥模擬器 v2 與課程教材的下載已下架：取得授權前不在網站提供，請向授課單位索取。",
+    "en": "The Aoxiang simulator v2 and the course materials are no longer offered for download here until the course provider agrees; please ask the course provider."
+  }
 }
