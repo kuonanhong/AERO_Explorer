@@ -180,6 +180,7 @@ data/routes/tpe-hnd.json
 data/routes/tsa-ttt.json
 data/routes/yvr-yyc.json
 data/routes/zrh-fco.json
+data/score.json
 data/tours/drama-angkorwat.json
 data/tours/drama-chengcing.json
 data/tours/drama-chiayi.json
@@ -309,6 +310,9 @@ data/tours/i18n/ko/unesco-447.json
 data/tours/i18n/ko/unesco-672.json
 data/tours/i18n/ko/unesco-75.json
 data/tours/index.json
+data/tours/listing-buwanrer6.json
+data/tours/listing-dingcang-dayan.json
+data/tours/listing-xiaokuaixi.json
 data/tours/media.json
 data/tours/tw-345040000g_000001.json
 data/tours/tw-345040000g_000010.json
@@ -340,6 +344,7 @@ data/tours/unesco-1195.json
 data/tours/unesco-120.json
 data/tours/unesco-1237.json
 data/tours/unesco-1258.json
+data/tours/unesco-1259.json
 data/tours/unesco-1264.json
 data/tours/unesco-1377.json
 data/tours/unesco-1386.json
@@ -437,6 +442,7 @@ manifest.webmanifest
 models/README.md
 og.jpg
 places/alishan.html
+places/ancient-city-of-sigiriya.html
 places/canadian-rockies.html
 places/cape-floral-region-protected-areas.html
 places/chichen-itza.html
@@ -483,6 +489,7 @@ places/taroko-national-park.html
 places/teide-national-park.html
 places/the-dolomites.html
 places/thingvellir-national-park.html
+places/tikal-national-park.html
 places/tongariro-national-park.html
 places/uluru-kata-tjuta-national-park.html
 places/upper-middle-rhine-valley.html

@@ -20,7 +20,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__)); V7 = os.path.dirname(HERE)
 OUT = os.path.join(V7, 'tours_out'); WORK = os.path.join(HERE, 'work')
-STATE = {'jobs': [], 'opts': {}, 'done': threading.Event(), 'results': [], 'last': time.time(), 'log': None, 'skip': set(), 'total': 0, 'attempted': set(), 'lost': None}
+STATE = {'jobs': [], 'opts': {}, 'done': threading.Event(), 'results': [], 'last': time.time(), 'log': None, 'skip': set(), 'total': 0, 'attempted': set(), 'lost': None, 'stuttered': set()}
+GATE = (12, 0.8)   # a recording is made again once when it has this many seconds below 20 frames a second, or a jump this long (seconds) (the user, 2026-11-29)
 
 
 def next_jobs():
@@ -77,29 +78,48 @@ class Handler(SimpleHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path); n = int(self.headers.get('Content-Length') or 0); STATE['last'] = time.time()
         if u.path == '/studio/put':
             name = os.path.basename(urllib.parse.parse_qs(u.query).get('name', ['tour.bin'])[0]); name = re.sub(r'[^\w.\-+()一-鿿]', '_', name)
-            os.makedirs(OUT, exist_ok=True); tmp = os.path.join(OUT, name + '.part'); left = n
+            score = name.endswith(('.wav', '.score.json'))             # --rescore: the pieces of a film's new music, not a film
+            D = os.path.join(WORK, 'score') if name.endswith('.wav') else os.path.join(OUT, '_score') if score else OUT
+            os.makedirs(D, exist_ok=True); tmp = os.path.join(D, name + '.part'); left = n
             with open(tmp, 'wb') as f:
                 while left > 0:
                     chunk = self.rfile.read(min(1 << 20, left))
                     if not chunk: break
                     f.write(chunk); left -= len(chunk)
             if left: return self._json({'ok': False, 'error': 'incomplete upload'}, 400)
-            os.replace(tmp, os.path.join(OUT, name)); bad = picture_stops(os.path.join(OUT, name))
+            os.replace(tmp, os.path.join(D, name))
+            if score: return self._json({'ok': True, 'name': name, 'bytes': n})
+            bad = picture_stops(os.path.join(OUT, name))
             if bad:                               # checked at once: a film whose picture stopped early is set aside and recorded again at the end
                 set_aside(os.path.join(OUT, name), f'the picture stops at {bad[0]:.0f} s of {bad[1]:.0f} s' if bad[2] == 'stops' else 'the picture is frozen (the 3D view stopped updating)'); STATE.setdefault('retry', []).append(os.path.splitext(name)[0])
                 return self._json({'ok': False, 'error': 'the picture ' + (f'stopped at {bad[0]:.0f} s of {bad[1]:.0f} s' if bad[2] == 'stops' else 'froze') + ' (it will be recorded again)'}, 500)
+            st = stutter(os.path.join(OUT, name)); base = os.path.splitext(name)[0]
+            if st and (st[0] >= GATE[0] or st[1] >= GATE[1]):    # the picture stuttered (below 20 frames a second too long, or a long jump): once more, in a fresh window
+                if base not in STATE['stuttered']:
+                    STATE['stuttered'].add(base); set_aside(os.path.join(OUT, name), f'the picture stutters ({st[0]} s below 20 frames a second, longest jump {st[1]:.1f} s)'); STATE.setdefault('retry', []).append(base)
+                    return self._json({'ok': False, 'error': f'the picture stutters ({st[0]} s below 20 fps, jump {st[1]:.1f} s); it will be recorded again'}, 500)
+                say(f'  ！{name}: still stutters on the second try ({st[0]} s below 20 frames a second, longest jump {st[1]:.1f} s); kept, listed in tours_out/stutter.json')
+                try: k = json.load(open(os.path.join(OUT, 'stutter.json'), encoding='utf-8'))
+                except Exception: k = {}
+                k[base] = dict(k.get(base) or {}, low20=st[0], gap=st[1], avg=st[2], mtime=os.path.getmtime(os.path.join(OUT, name)), at=time.strftime('%Y-%m-%d %H:%M'), by='second try'); json.dump(k, open(os.path.join(OUT, 'stutter.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             return self._json({'ok': True, 'name': name, 'bytes': n})
         body = self.rfile.read(n) if n else b'{}'
         try: data = json.loads(body.decode('utf-8') or '{}')
         except ValueError: data = {}
-        if u.path == '/studio/log': say('  ·', data.get('msg', '')); return self._json({'ok': True})
+        if u.path == '/studio/log':
+            msg = str(data.get('msg', '')); say('  ·', msg)
+            STATE['phase'] = 'save' if 'saving the video' in msg else 'rec' if '] recording ' in msg else 'prep' if ('preparing scenery' in msg or '] loading' in msg or '] waiting' in msg) else STATE.get('phase')
+            return self._json({'ok': True})
         if u.path == '/studio/lost':          # the page lost its graphics (WebGL) context: this film is spoiled; start a fresh browser window on it at once
             say(f"  ✗ {data.get('name') or '?'}: the graphics context was lost; recording this film again in a fresh browser window"); STATE['lost'] = data.get('name') or '?'; return self._json({'ok': True})
         if u.path == '/studio/done':
             if data.get('all'): STATE['done'].set(); return self._json({'ok': True})
             job, res = data.get('job') or {}, data.get('result') or {}; STATE['results'].append({'job': job, 'result': res})
             if job.get('name'): STATE['attempted'].add(job['name'])
-            if res.get('error') or not res.get('name'): say(f"  ✗ {job.get('name')}: {res.get('error') or 'nothing recorded'}")
+            if res.get('rescored') and not res.get('error'):
+                try: remux(job); say(f"  ✓ {job['name']}: new music ({res.get('scene')}, {res.get('mood')})  ({sum(1 for r in STATE['results'] if r['result'].get('rescored'))}/{STATE['total']})")
+                except Exception as e: res['error'] = f'new music not put in: {e}'; say(f"  ✗ {job['name']}: {res['error']}")
+            elif res.get('error') or not res.get('name'): say(f"  ✗ {job.get('name')}: {res.get('error') or 'nothing recorded'}")
             else: say(f"  ✓ {res['name']}  {res.get('bytes', 0) / 1e6:.0f} MB   ({sum(1 for r in STATE['results'] if r['result'].get('name') and not r['result'].get('error'))}/{STATE['total']})")
             json.dump(STATE['results'], open(os.path.join(OUT, 'studio-status.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             return self._json({'ok': True})
@@ -178,6 +198,33 @@ def long_jobs(args):
 
 SCENIC = ('history', 'culture', 'nature', 'geography')
 # each evening (the user, 2026-11-27): one place in Taiwan and one abroad (their four films each), one other film, and two long films (one each)
+REC_UNTIL = float(os.environ.get('AERO_REC_UNTIL') or 0)      # night repair window (_tools/fix_night.sh, the user 2026-11-29 19:36): no new film is started after this time
+# record only while nobody uses the computer (the user, 2026-11-30 11:48: 「半夜當電腦沒再用時才自動錄製，不一定時間」): a film starts after this many
+# seconds without keyboard or mouse, and a film is stopped (and recorded again later) when someone starts using the computer — a busy
+# computer cannot draw 30 frames a second, so the picture stutters (every film recorded in the morning of 2026-11-30 did). 0 = off.
+REC_IDLE = float(os.environ.get('AERO_REC_IDLE') or 0)
+
+
+def hid_idle():
+    """seconds since the last keyboard or mouse input on this Mac (IOHIDSystem HIDIdleTime); None when it cannot be read"""
+    if sys.platform != 'darwin': return None
+    try:
+        out = subprocess.run(['ioreg', '-c', 'IOHIDSystem'], capture_output=True, text=True, timeout=15).stdout
+        m = re.search(r'"HIDIdleTime"\s*=\s*(\d+)', out); return int(m.group(1)) / 1e9 if m else None
+    except Exception: return None
+
+
+def wait_idle():
+    """REC_IDLE: wait until nobody has used the keyboard or mouse for REC_IDLE seconds. False when the recording window (REC_UNTIL) ends first."""
+    if not REC_IDLE: return True
+    said = 0
+    while True:
+        if REC_UNTIL and time.time() > REC_UNTIL: return False
+        i = hid_idle()
+        if i is None or i >= REC_IDLE: return True
+        if time.time() - said > 1800:
+            say(f'  {time.strftime("%H:%M")} the computer is in use (keyboard or mouse {i / 60:.0f} min ago): recording starts after {REC_IDLE / 60:.0f} minutes without them'); said = time.time()
+        time.sleep(max(10, min(60, REC_IDLE - i)))
 PER_EVENING = {'tw': int(os.environ.get('AERO_TW_PER_EVENING') or 1), 'world': int(os.environ.get('AERO_WORLD_PER_EVENING') or 1), 'other': int(os.environ.get('AERO_OTHER_PER_EVENING') or 1)}
 LONG_PER_EVENING = {'tw': int(os.environ.get('AERO_LONG_TW_PER_EVENING') or 1), 'world': int(os.environ.get('AERO_LONG_WORLD_PER_EVENING') or 1)}
 def is_tw(place): return str(place).startswith('tw-')
@@ -274,10 +321,15 @@ def one_run(allj, todo, limit):
         else: other.append(j)
     pick = [g for g in groups if is_tw(g[0]['place'])][:PER_EVENING['tw']] + [g for g in groups if not is_tw(g[0]['place'])][:PER_EVENING['world']]
     ev = [j for g in sorted(pick, key=groups.index) for j in g] + other[:PER_EVENING['other']]
+    rq = STATE.get('requeued') or set(); ev = [j for j in allj if j['name'] in rq and j['name'] not in yt and j not in ev] + ev   # recordings set aside for stuttering go first
     src = short_sources()                     # films a Short is cut from first (the user, 2026-11-26), then the ones already set aside here
     bare = bare_on_youtube()                  # but films without the dashboard on YouTube before all others (the user, 2026-11-27)
     win = silent_window()                     # and films recorded without sound (2026-11-26/27) before everything else (the user, 2026-11-27)
-    again.sort(key=lambda j: (not is_silent(j['name'], win), j['name'] not in bare, j['name'] not in src, j['name'] in old))
+    try: stut = set(json.load(open(os.path.join(OUT, 'stutter.json'), encoding='utf-8')))   # films whose picture stutters on YouTube (the user, 2026-11-29)
+    except Exception: stut = set()
+    try: qah = set(json.load(open(os.path.join(PKG, '_tools', 'qa_hold.json'), encoding='utf-8')))   # films taken off YouTube until they are fixed (2026-11-29): first of all
+    except Exception: qah = set()
+    again.sort(key=lambda j: (j['name'] not in qah, not is_silent(j['name'], win), j['name'] not in stut, j['name'] not in bare, j['name'] not in src, j['name'] in old))
     run = ev[:limit] + again[:redo]
     for j in run:
         if j['name'] in old: set_aside_old(j['name'], since)
@@ -361,6 +413,156 @@ def set_aside(p, why):
     except OSError as e: say(f'  ！{os.path.basename(p)}: {why}; could not move it aside ({e})')
 
 
+def stutter(p):
+    """(seconds below 20 frames a second, longest jump between two frames in seconds, average frames a second) of a recording, from the
+    times of its frames; None when it cannot be read"""
+    if not PROBE: return None
+    try: r = subprocess.run([PROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', p], capture_output=True, text=True, timeout=300)
+    except Exception: return None
+    ts = []
+    for x in r.stdout.split():
+        try: ts.append(float(x.strip(',')))
+        except ValueError: pass
+    if len(ts) < 300: return None
+    ts.sort(); t0, t1 = ts[0], ts[-1]; per = {}
+    for t in ts: per[int(t - t0)] = per.get(int(t - t0), 0) + 1
+    whole = int(t1 - t0); low = sum(1 for k in range(whole) if per.get(k, 0) < 20)
+    gap = max(b - a for a, b in zip(ts, ts[1:]))
+    return low, round(gap, 2), round(len(ts) / max(1e-6, t1 - t0), 1)
+
+
+def utc(t):
+    try:
+        import datetime
+        return datetime.datetime.fromisoformat(str(t).replace('Z', '+00:00')).timestamp()
+    except Exception: return 0
+
+
+def score_cfg():
+    """look.json "score" (the user, 2026-11-29): every film gets music of its own. {"from": <UTC>, "since": <UTC>}: recordings made between
+    them carry the old music and are given the new one without recording the picture again (--rescore); "since" is also the look's "since",
+    so until then they count as old. "stutter": recordings in that window whose picture stutters this badly are recorded again instead."""
+    try: d = json.load(open(os.path.join(PKG, '_tools', 'look.json'), encoding='utf-8')).get('score') or {}
+    except Exception: d = {}
+    st = d.get('stutter') or {}
+    return utc(d.get('from')), utc(d.get('since')), (st.get('low20', 20), st.get('gap', 1.0))
+
+
+def rescore_list(allj):
+    """the films to give their new music: recorded in the window of look.json "score", picture smooth enough (the others are recorded again,
+    first of all: tours_out/stutter.json)"""
+    a, b, lim = score_cfg()
+    if not (a and b): return []
+    todo, bad = [], {}
+    for j in allj:
+        t = rec_time(j['name'])
+        if not t or not (a <= t < b): continue
+        st = stutter(os.path.join(OUT, j['name'] + '.mp4'))
+        if st and (st[0] >= lim[0] or st[1] >= lim[1]): bad[j['name']] = {'low20': st[0], 'gap': st[1], 'avg': st[2], 'mtime': t, 'at': time.strftime('%Y-%m-%d %H:%M'), 'by': 'rescore'}; continue
+        todo.append(dict(j, rescore=True))
+    if bad:
+        try: k = json.load(open(os.path.join(OUT, 'stutter.json'), encoding='utf-8'))
+        except Exception: k = {}
+        k.update(bad); json.dump(k, open(os.path.join(OUT, 'stutter.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        say(f'{len(bad)} film(s) of that time stutter: they are recorded again (first) instead: ' + ', '.join(sorted(bad)))
+    return todo
+
+
+def join_wavs(parts, dst, overlap):
+    """join the pieces of a score, cross-fading the `overlap` seconds by which each piece runs into the next"""
+    import wave, array
+    out = None; data = array.array('h')
+    for i, p in enumerate(parts):
+        with wave.open(p, 'rb') as w:
+            if out is None: out = w.getparams()
+            a = array.array('h'); a.frombytes(w.readframes(w.getnframes()))
+        n = int(overlap * out.framerate) * out.nchannels
+        if i and n and len(data) >= n and len(a) >= n:
+            base = len(data) - n
+            for k in range(n): f = (k // out.nchannels) / (n // out.nchannels); data[base + k] = int(data[base + k] * (1 - f) + a[k] * f)
+            a = a[n:]
+        data.extend(a)
+    with wave.open(dst, 'wb') as w: w.setparams(out); w.writeframes(data.tobytes())
+
+
+def remux(job):
+    """give a recording its new music (--rescore): the pieces the page rendered joined into one track, and every copy of the film (raw, web,
+    the subtitled one, the package's) made again with the same picture (copied, not encoded again) and the new track. The earlier copies go to
+    _old_look/<date>/ like any replaced recording (nothing is deleted); the new ones are newer than look.json "since", so YouTube gets them."""
+    ff = shutil.which('ffmpeg') or next((x for x in ('/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg') if os.path.exists(x)), None)
+    if not ff or not PROBE: raise RuntimeError('ffmpeg not found')
+    name = job['name']; sd, wd = os.path.join(OUT, '_score'), os.path.join(WORK, 'score'); meta = json.load(open(os.path.join(sd, name + '.score.json'), encoding='utf-8'))
+    parts = [os.path.join(wd, f'{name}.score{k:03d}.wav') for k in range(meta['pieces'])]
+    if not all(os.path.exists(p) for p in parts): raise RuntimeError('pieces of the music missing')
+    wav = os.path.join(wd, name + '.score.wav'); join_wavs(parts, wav, meta.get('overlap', 0.2))
+    dur = lambda p: float(subprocess.run([PROBE, '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', p], capture_output=True, text=True).stdout.strip() or 0)
+    raw = os.path.join(OUT, name + '.mp4'); V = dur(raw); D = float(meta.get('dur') or V)
+    af = f'atempo={max(0.5, min(2.0, D / V)):.5f}' if V and abs(V / D - 1) > 0.005 else 'anull'   # a recording that ran longer than the film (the picture could not keep up): the music is stretched to fit
+    m4a = os.path.join(sd, name + '.m4a')
+    if subprocess.run([ff, '-v', 'error', '-y', '-i', wav, '-af', af, '-c:a', 'aac', '-b:a', '160k', m4a]).returncode: raise RuntimeError('the music could not be encoded')
+    for p in parts + [wav]:
+        try: os.remove(p)                        # the work files of this step (the .m4a is kept in tours_out/_score)
+        except OSError: pass
+    since, _ = look(); stamp = time.strftime('%Y%m%d', time.localtime(since)); copies = []
+    for sub in ('', 'web', 'bilingual'):
+        p = os.path.join(OUT, sub, name + '.mp4')
+        if os.path.exists(p): copies.append((p, os.path.join(OUT, '_old_look', stamp, sub or 'raw')))
+    try:
+        folder = next((m['folder'] for m in json.load(open(os.path.join(PKG, 'youtube_metadata.json'), encoding='utf-8'))['videos'] if m['file'] == name), None)
+        p = folder and os.path.join(PKG, folder, name + '.mp4')
+        if p and os.path.exists(p): copies.append((p, os.path.join(PKG, '_old_look', stamp, folder)))
+    except Exception: pass
+    for p, d in copies:                          # raw first, so each later copy is newer than the one it is made from
+        os.makedirs(d, exist_ok=True); old = os.path.join(d, name + '.mp4')
+        if os.path.exists(old): old = os.path.join(d, name + time.strftime('.%H%M%S', time.localtime()) + '.mp4')
+        os.replace(p, old); tmp = p + '.score.part.mp4'
+        r = subprocess.run([ff, '-v', 'error', '-y', '-i', old, '-i', m4a, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-t', f'{dur(old):.3f}', '-movflags', '+faststart', tmp])
+        if r.returncode or not os.path.exists(tmp) or os.path.getsize(tmp) < 0.5 * os.path.getsize(old):
+            try: os.remove(tmp)
+            except OSError: pass
+            os.replace(old, p); raise RuntimeError(f'{os.path.basename(os.path.dirname(p)) or "raw"} copy could not be made; the earlier one is back in place')
+        os.replace(tmp, p); time.sleep(1.1)
+
+
+HEAVY = ('ffmpeg ', 'narrate.py', 'add_english_subs.py', 'youtube_upload.py', 'make_shorts.py', 'collect_videos.py', 'studio.py')
+
+
+def wait_quiet(limit=1800):
+    """a recording only starts when no other heavy job of this computer's AERO work runs (subtitles being burnt in, uploads, another
+    recording): two at once made the picture stutter (2026-11-29). Waits up to `limit` seconds, then goes on."""
+    me = os.getpid(); t0 = time.time(); said = 0
+    while time.time() - t0 < limit:
+        try: ps = subprocess.run(['ps', '-axo', 'pid=,ppid=,command='], capture_output=True, text=True, timeout=20).stdout.splitlines()
+        except Exception: return
+        busy = []
+        for l in ps:
+            f = l.split(None, 2)
+            if len(f) < 3 or int(f[0]) == me or int(f[1]) == me: continue
+            c = f[2]
+            if 'ffprobe' in c or 'caffeinate' in c: continue
+            if any(h in c for h in HEAVY) and ('python' in c or c.startswith('ffmpeg') or '/ffmpeg ' in c): busy.append(c[:80])
+        if not busy: return
+        if time.time() - said > 120: say('  waiting for other work to finish before recording: ' + ' | '.join(busy[:3])); said = time.time()
+        time.sleep(15)
+
+
+def requeue_stutter(allj):
+    """films whose current recording stutters (tours_out/stutter.json, written by --rescore, by the upload check and by this recorder) are
+    set aside to tours_out/_bad/ and recorded again in this run, before the others; three tries at most per film, then it waits (and is
+    not uploaded) until it can be made another way"""
+    try: k = json.load(open(os.path.join(OUT, 'stutter.json'), encoding='utf-8'))
+    except Exception: return set()
+    again = set()
+    for j in allj:
+        e = k.get(j['name']); t = rec_time(j['name'])
+        if not e or not t or not e.get('mtime') or abs(t - e['mtime']) > 2: continue
+        if e.get('tries', 0) >= 3: continue
+        e['tries'] = e.get('tries', 0) + 1; set_aside(os.path.join(OUT, j['name'] + '.mp4'), f"the picture stutters ({e.get('low20')} s below 20 frames a second, longest jump {e.get('gap')} s); try {e['tries']} of 3")
+        again.add(j['name'])
+    if again: json.dump(k, open(os.path.join(OUT, 'stutter.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return again
+
+
 def recorded(base):
     for ext in ('.mp4', '.webm'):
         p = os.path.join(OUT, base + ext)
@@ -410,6 +612,7 @@ def main():
     ap.add_argument('--limit', type=int, default=0, help='record at most this many tours in this run (0 = all that are left)')
     ap.add_argument('--no-routes', action='store_true', help='leave out the route films (data/routes)')
     ap.add_argument('--same-window', action='store_true', help='record every film in one browser window (by default each film gets a fresh window)')
+    ap.add_argument('--rescore', action='store_true', help='give the films recorded in look.json "score" (from … since) their new music, without recording the picture again; with --long, the long editions')
     ap.add_argument('--silent', action='store_true', help='record again every film recorded without sound (_tools/look.json "silent"); with --long, the long editions')
     ap.add_argument('--long', default='', help='record a long edition (data/tours_long, YouTube only) into tours_out/long/: a place id, name or number, or "all"')
     args = ap.parse_args()
@@ -423,7 +626,9 @@ def main():
             if args.long == 'daily': say('no long edition to record (data/tours_long/index.json)'); return
             sys.exit(f'✗ no long edition matches "{args.long}" (data/tours_long/index.json)')
     else: allj = [] if args.serve else make_jobs(args)
-    if args.silent:                                           # films recorded without sound: set aside (nothing deleted) and record again
+    RS = rescore_list(allj) if args.rescore else None       # the films that get their new music (92_score.js), without recording the picture again
+    if args.rescore and not RS: say('no film is waiting for its new music' + (' (long editions)' if args.long else '')); return
+    if args.silent and RS is None:                                           # films recorded without sound: set aside (nothing deleted) and record again
         win = silent_window(); since, _ = look()
         todo = [j for j in allj if win and is_silent(j['name'], win)]
         if args.long and todo:                                # a long film again only once its place's four new 5-minute films are up
@@ -434,9 +639,10 @@ def main():
         if not todo: say('no film recorded without sound is left' + (' (long editions)' if args.long else '')); return
         say(f'{len(todo)} film(s) recorded without sound: recording them again')
         for j in todo: set_aside_old(j['name'], since)
-    todo = [j for j in allj if args.force or not recorded(j['name'])] if not args.silent else todo
+    if RS is None and not args.silent and not args.list and not args.serve: STATE['requeued'] = requeue_stutter(allj)   # stuttering recordings: again, first
+    todo = RS if RS is not None else [j for j in allj if args.force or not recorded(j['name'])] if not args.silent else todo
     left = len(todo)
-    if args.long == 'daily' and not args.silent:              # one long film in Taiwan and one abroad each evening
+    if args.long == 'daily' and not args.silent and RS is None:              # one long film in Taiwan and one abroad each evening
         since, _ = look(); ok = complete_places()
         old = [j for j in allj if recorded(j['name']) and since and (rec_time(j['name']) or since) < since]     # an old look or no sound: recorded again
         todo = todo + [j for j in old if j not in todo]
@@ -447,7 +653,7 @@ def main():
         for j in todo:
             if recorded(j['name']): set_aside_old(j['name'], since)
         if not todo: say('no long film to record tonight (tours_out/long)'); return
-    if args.limit > 0 and not args.silent: todo = one_run(allj, todo, args.limit)       # one evening's new films + a few old-look films to replace
+    if args.limit > 0 and not args.silent and RS is None: todo = one_run(allj, todo, args.limit)       # one evening's new films + a few old-look films to replace
     if args.list or (not args.serve and not todo):
         for j in allj: say(('  done ' if recorded(j['name']) else '  todo '), j['name'], '·', j['title'])
         say(f'{len(allj)} tour(s), {len(todo)} to record (about {len(todo) * 6.5 / 60:.1f} h)');
@@ -463,13 +669,18 @@ def main():
         try:
             while True: time.sleep(3600)
         except KeyboardInterrupt: return
-    hours = sum((j.get('dur') or 300) * 1.3 + 90 for j in todo) / 3600
-    say(f'AERO Studio: {len(todo)} tour(s) to record, {w}x{h} at {args.mbps:g} Mbit/s — about {hours:.1f} hours. Output: {OUT}')
+    hours = sum((j.get('dur') or 300) * 1.3 + 90 for j in todo) / 3600 if RS is None else len(todo) * 1.2 / 60
+    if RS is not None: say(f'AERO Studio: {len(todo)} film(s) get their new music (the picture is not recorded again) — about {hours:.1f} hours')
+    else: say(f'AERO Studio: {len(todo)} tour(s) to record, {w}x{h} at {args.mbps:g} Mbit/s — about {hours:.1f} hours. Output: {OUT}')
     if len(todo) < left: say(f'(--limit {args.limit}: {left - len(todo)} more tour(s) are left for the next run)')
     url += '?studio=1&lang='; chrome = args.chrome or find_chrome(); proc = None
     if not chrome or args.no_browser: STATE['opts']['same_window'] = True     # a window opened by hand records the whole list
     prof = os.path.join(WORK, 'chrome-profile')
     def launch(lang):
+        if RS is None:
+            wait_quiet()                                       # no recording while subtitles are burnt in or videos go up
+            if not wait_idle(): return None                    # nobody at the keyboard (AERO_REC_IDLE), or the recording window has ended
+            STATE['phase'] = None; STATE['touch'] = 0; STATE['last'] = time.time()     # the page's silence is counted from here, not from before the wait
         os.makedirs(prof, exist_ok=True)
         cmd = [chrome, f'--app={url}{urllib.parse.quote(lang)}', f'--user-data-dir={prof}', f'--window-size={w},{h + 40}', '--window-position=40,40', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling',
                '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-features=CalculateNativeWinOcclusion,MacWebContentsOcclusion,IntensiveWakeUpThrottling',
@@ -488,6 +699,8 @@ def main():
                 try: pr.kill()
                 except Exception: pass
     if chrome and not args.no_browser:
+        if REC_IDLE and RS is None:
+            i = hid_idle(); say(f'Recording only while the computer is not in use: a film starts after {REC_IDLE / 60:.0f} minutes without keyboard or mouse (now: ' + ('cannot be read; recording as before' if i is None else f'{i / 60:.0f} min') + ')' + (f'; no new film after {time.strftime("%H:%M", time.localtime(REC_UNTIL))}' if REC_UNTIL else ''))
         say('Opening', os.path.basename(chrome), '— keep that window open and visible; do not minimise it.')
         proc = launch(todo[0]['lang'])
         say('A line of progress appears here every 15 seconds. The first video is ready after about 7 minutes.')
@@ -496,7 +709,14 @@ def main():
     try:
       while True:
         while not STATE['done'].wait(5):
+              if proc is None and chrome and not args.no_browser:     # launch() found the recording window over while it waited for the computer to be free
+                  say(f'No new recording after {time.strftime("%H:%M", time.localtime(REC_UNTIL))}: the computer was in use until then' if REC_UNTIL and time.time() > REC_UNTIL else 'No recording.'); STATE['stopped'] = True; break
               if proc and proc.poll() is not None: say('The browser window was closed; stopping.'); STATE['stopped'] = True; break
+              if proc and REC_IDLE and RS is None and STATE.get('phase') != 'save':      # someone is using the computer: this film would stutter
+                  i = hid_idle(); STATE['touch'] = STATE.get('touch', 0) + 1 if i is not None and i < 6 else STATE.get('touch', 0)
+                  if STATE['touch'] >= 3:
+                      say(f'  {time.strftime("%H:%M")} someone is using the computer: this film is stopped (its picture would stutter) and recorded again after {REC_IDLE / 60:.0f} minutes without keyboard or mouse')
+                      close(proc); proc = launch(next_jobs()[0]['lang']) if next_jobs() else None; STATE['last'] = time.time(); continue
               if STATE['lost'] and proc:          # graphics lost in the page: the same film again, in a fresh window (twice at most)
                   n = STATE['lost']; STATE['lost'] = None; tries[n] = tries.get(n, 0) + 1
                   if tries[n] >= 2: STATE['skip'].add(n); STATE['attempted'].add(n); say(f'  ✗ {n}: the graphics were lost twice on this film; it is left for the next run')
@@ -512,13 +732,16 @@ def main():
                   say(f'The page has said nothing for {quiet / 60:.0f} minutes; restarting the browser and going on with {left[0]["name"]}')
                   close(proc); STATE['jobs'] = left; STATE['attempted'] -= {j['name'] for j in left}; STATE['last'] = time.time(); proc = launch(left[0]['lang']); continue
               if quiet > 600: say('No sign of life from the page for 10 minutes; stopping. Run the same command again to continue.'); STATE['stopped'] = True; break
+        if REC_UNTIL and time.time() > REC_UNTIL and next_jobs():     # the night repair window: what is left waits for the next night
+            say(f'No new recording after {time.strftime("%H:%M", time.localtime(REC_UNTIL))} (night repair window): {len(next_jobs())} film(s) left for the next night'); break
         # one film per window: the page has finished its film; the next one starts in a fresh window
         if proc and not STATE.get('stopped') and next_jobs() and not STATE['opts'].get('same_window'):
             STATE['done'].clear(); close(proc); STATE['last'] = time.time(); proc = launch(next_jobs()[0]['lang']); continue
         # films whose picture stopped early were set aside: record them once more, in a fresh browser window
-        again = [j for j in STATE.get('all_jobs', []) if j['name'] in set(STATE.get('retry', []))] if not STATE.get('retried') else []
+        again = [j for j in STATE.get('all_jobs', []) if j['name'] in set(STATE.get('retry', []))] if not STATE.get('retried') and not (REC_UNTIL and time.time() > REC_UNTIL) else []
         if not again or not proc or STATE.get('stopped'): break
-        STATE['retried'] = True; STATE['retry'] = []; say(f'Recording {len(again)} film(s) again whose picture stopped early: ' + ', '.join(j['name'] for j in again))
+        STATE['retried'] = True; STATE['retry'] = []; say(f'Recording {len(again)} film(s) again whose picture stopped early or stuttered: ' + ', '.join(j['name'] for j in again))
+        if any(j['name'] in STATE['stuttered'] for j in again) and STATE['opts'].get('quality') == 'high': STATE['opts']['quality'] = 'mid'; say('  (a lighter scene this time: quality mid)')
         close(proc); STATE['jobs'] = again; STATE['attempted'] -= {j['name'] for j in again}; STATE['total'] += len(again); STATE['done'].clear(); STATE['last'] = time.time(); proc = launch(again[0]['lang'])
     except KeyboardInterrupt: say('\nStopped. Run the same command again to continue with the remaining tours.')
     close(proc)

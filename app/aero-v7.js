@@ -520,7 +520,7 @@ const VEC = {
     const toXZ = (ext, p) => [b.X0 + p[0] / ext * W, b.Z0 + p[1] / ext * W];
     t.buildings = []; t.roads = []; t.waterPolys = [];
     // ---- buildings
-    const bl = L.building; const P = [], N = [], U = [], C = []; const col = new THREE.Color();
+    const bl = L.building; const P = [], N = [], U = [], C = []; const col = new THREE.Color(); const stone = bldStone();
     if (bl) for (const f of bl.features) {
       if (f.type !== 3 || f.props.hide_3d) continue;
       const h = +f.props.render_height || (+f.props.levels ? +f.props.levels * 3.2 : 8), mh = +f.props.render_min_height || 0;
@@ -531,6 +531,7 @@ const VEC = {
         if (maxX - minX > 600 || maxZ - minZ > 600 || (VEC.skip && VEC.skip(minX, maxX, minZ, maxZ))) continue;
         base -= 0.6; const y0 = base + mh, y1 = base + h + 0.6;
         const seed = Math.abs(Math.round(minX * 7 + maxZ * 13)) % 997;
+        if (stone) { const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2; if (Math.hypot(cx, cz) < stone.r && stoneBuilding(stone, outer, cx, cz, y0, y1, seed, P, N, U, C)) { t.buildings.push({ ring: outer, minX, maxX, minZ, maxZ, top: y1, base: y0 }); continue; } }
         const wall = col.set(h > 45 ? '#a9b8c4' : WALL_TINTS[seed % WALL_TINTS.length]).clone(), roof = col.set(ROOF_TINTS[seed % ROOF_TINTS.length]).clone();
         for (const r of rings) {
           let acc = 0;
@@ -1440,7 +1441,7 @@ const ENV = {
 
 /* ---------- weather ---------- */
 function effectiveWeather() {
-  const p = WEATHER_PRESETS[SET.wxMode]; if (SET.wxMode === 'live' || !p) return { ...WX, kind: WX.kind || 'cumulus' };
+  const p = (TOUR.on && SET.wxMode === 'fog' && WEATHER_PRESETS.mist) || WEATHER_PRESETS[SET.wxMode]; if (SET.wxMode === 'live' || !p) return { ...WX, kind: WX.kind || 'cumulus' };
   return { ...WX, ...p, temp: p.temp ?? (WX.ok ? WX.temp : 24), dew: p.dew ?? (p.base ? (p.temp ?? 24) - p.base / 125 : WX.dew), windDir: WX.windDir, wDir: WX.wDir, tp: Math.max(3, Math.sqrt(p.hs) * 4.5), storm: !!p.storm, snow: !!p.snow, code: p.precip > 0 ? (p.snow ? 73 : p.storm ? 95 : 61) : 1 };
 }
 function applyWeather() {
@@ -3141,6 +3142,7 @@ async function startTour(p, ref, opts = {}) {
   const R = TOUR.run = { plan, t: 0, playing: false, i: -1, cap: '', capK: '', y: 0, cut: true, ended: false, uiT: 0, ready: false, rec: !!opts.record, from: clamp(+opts.from || 0, 0, plan.dur - 5), pose: {}, tmp: {},
     saved: { time: SET.timeMode, season: SET.season, wx: SET.wxMode, fish: SET.fisheye, zoom: APP.zoom, cam: APP.cam, pos: v.pos.clone(), heading: v.heading, paused: APP.paused, started: APP.started, sunMin: APP.sun.min, sunDate: APP.sun.date, live: APP.live } };
   TOUR.on = true; document.body.dataset.tour = plan.theme; APP.paused = true; SET.fisheye = false; APP.cam = 'chase'; APP.zoom = SET.fov / (plan.route ? ROUTE_FOV[plan.view][plan.route.mode] : TOUR_FOV); applyFov(); $('#startOverlay').hidden = true;
+  scorePrepare(R); if (opts.rescore) { R.rescore = true; scoreRescore(R, opts); return; }   // the landscape for this film's music; --rescore: only its music, rendered offline (92_score.js)
   try { history.replaceState(null, '', plan.route ? '#route/' + encodeURIComponent(plan.route.id) + '/' + plan.view : '#' + encodeURIComponent(p.id) + '/tour/' + encodeURIComponent(plan.id)); } catch { }
   tourOverlay(true); tourSay('prep', 0);
   SET.season = plan.season; tourEnv(plan.shots[0].time, plan.shots[0].weather, null); setTimePreset(plan.shots[0].time);
@@ -3224,13 +3226,13 @@ function tourSay(kind, pct) { const el = $('#tourMsg'); if (!el) return; el.hidd
 
 /* ---------- one frame of the film (called from the main loop after the vehicle camera) ---------- */
 function tourFrame(dt, dtr) {
-  const R = TOUR.run; if (!R) return; const plan = R.plan;
+  const R = TOUR.run; if (!R || R.rescore) return; const plan = R.plan;   // R.rescore: only the music is being made (92_score.js)
   if (R.warm) {   // pre-roll: look at the coming views until their tiles are in
     const W = R.warm, [si, u] = W.list[W.k], s = plan.shots[si], now = performance.now(); if (!s.prep) tourPrepShot(s);
     if (si !== R.i) { R.i = si; if (W.list.length > 2) tourEnv(s.time, s.weather, null); }
     tourApply(R, s, u, 1, true); tourFade(1); tourSay('prep', W.list.length > 2 ? 100 * W.k / W.list.length : Math.min(95, (now - W.t0) / 80));
     if ((now - W.since > 700 && tourBusy() === 0 && TERRAIN.ready) || now - W.since > (W.list.length > 2 ? 7000 : 12000)) { W.k++; W.since = now; }
-    if (W.k >= W.list.length) { const auto = W.auto; R.warm = null; R.i = -1; R.ready = true; R.cut = true; R.t = R.from; tourSay(''); const s0 = plan.shots[0]; tourEnv(s0.time, s0.weather, null); if (auto) tourPlay(true); else { tourBar(); tourReadyPanel(); } if (TOUR.rec && TOUR.rec.wait) TOUR.rec.wait(); }
+    if (W.k >= W.list.length && (R.score || performance.now() - W.t0 > 20000)) { const auto = W.auto; R.warm = null; R.i = -1; R.ready = true; R.cut = true; R.t = R.from; tourSay(''); const s0 = plan.shots[0]; tourEnv(s0.time, s0.weather, null); if (auto) tourPlay(true); else { tourBar(); tourReadyPanel(); } if (TOUR.rec && TOUR.rec.wait) TOUR.rec.wait(); }
     return;
   }
   if (R.manual && tourManualFrame(R)) return;   // the viewer is flying: the film waits where it was
@@ -3389,42 +3391,8 @@ for (const ev of ['pointerdown', 'touchend', 'keydown']) addEventListener(ev, to
 /* the caption choice lasts for this visit only: every new visit starts in the viewer's own language (2026-11-27: a phone kept an old "English only") */
 function tourSess(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch { } return null; }
 
-/* ---------- generated score: slow pads, a bass note and sparse bells in a mode chosen by the theme ---------- */
-const SCORE = { out: null, bus: null, k: 0, rec: null };
-const SCORE_SET = {
-  nature: { root: 48, chords: [[0, 4, 7, 11], [9, 12, 16, 19], [5, 9, 12, 16], [7, 11, 14, 16]], scale: [0, 2, 4, 7, 9] },
-  history: { root: 50, chords: [[0, 3, 7, 10], [-4, 0, 3, 7], [3, 7, 10, 14], [-2, 2, 5, 9]], scale: [0, 2, 3, 5, 7, 10] },
-  culture: { root: 45, chords: [[0, 3, 7, 10], [3, 7, 10, 14], [-2, 2, 5, 9], [-5, -2, 2, 5]], scale: [0, 3, 5, 7, 10] },
-  geography: { root: 52, chords: [[0, 7, 12, 15], [-4, 3, 8, 12], [3, 10, 15, 19], [-2, 5, 10, 14]], scale: [0, 3, 5, 7, 10] },
-  overview: { root: 50, chords: [[0, 4, 7, 11], [-3, 0, 4, 7], [5, 9, 12, 16], [-5, -1, 2, 7]], scale: [0, 2, 4, 7, 9] },
-};
-const scoreHz = m => 440 * 2 ** ((m - 69) / 12);
-function scoreRand(k, salt) { let x = Math.imul(k + 1, 2654435761) ^ Math.imul(salt + 7, 1597334677); x ^= x >>> 15; x = Math.imul(x, 2246822519); x ^= x >>> 13; return ((x >>> 0) % 100000) / 100000; }
-function scoreInit() {
-  const ctx = AUDIO.ctx; if (!ctx) return false; if (SCORE.out && SCORE.ctx === ctx) return true;
-  const out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination); const bus = ctx.createGain(); bus.gain.value = 1; bus.connect(out);
-  const d1 = ctx.createDelay(1), d2 = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(); d1.delayTime.value = 0.31; d2.delayTime.value = 0.47; fb.gain.value = 0.46; lp.type = 'lowpass'; lp.frequency.value = 2400; wet.gain.value = 0.5;
-  bus.connect(d1); d1.connect(d2); d2.connect(lp); lp.connect(fb); fb.connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(out);
-  Object.assign(SCORE, { ctx, out, bus }); return true;
-}
-function scoreNote(at, hz, dur, gain, type, attack) {
-  const ctx = SCORE.ctx, o = ctx.createOscillator(), g = ctx.createGain(), a = Math.max(at, ctx.currentTime + 0.01); o.type = type; o.frequency.value = hz;
-  g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(gain, a + attack); if (attack < 0.1) g.gain.exponentialRampToValueAtTime(0.0001, a + dur); else { g.gain.setValueAtTime(gain, a + Math.max(attack, dur - 3)); g.gain.linearRampToValueAtTime(0.0001, a + dur); }
-  o.connect(g).connect(SCORE.bus); o.start(a); o.stop(a + dur + 0.1);
-}
-function scoreStep(R, k, at, late) {
-  const S = SCORE_SET[R.plan.theme] || SCORE_SET.overview, bar = Math.floor(k / 16), c = S.chords[bar % S.chords.length], seed = R.plan.title ? tourTxt(R.plan.title).length : 3;
-  if (k % 16 === 0 || late) { const rest = (16 - k % 16) * TOUR_STEP + 0.9; for (const n of c) { scoreNote(at, scoreHz(S.root + n), rest, 0.05, 'triangle', 2.2); scoreNote(at, scoreHz(S.root + n) * 1.003, rest, 0.035, 'sine', 2.8); } scoreNote(at, scoreHz(S.root + c[0] - 12), rest, 0.085, 'sine', 1.5); }
-  if (!late && k % 2 === 0 && scoreRand(k, seed) < 0.36) { const n = S.scale[Math.floor(scoreRand(k, seed + 3) * S.scale.length)] + (scoreRand(k, seed + 5) < 0.3 ? 24 : 12); scoreNote(at, scoreHz(S.root + n), 3.2, 0.06, 'sine', 0.012); scoreNote(at, scoreHz(S.root + n) * 2, 1.6, 0.012, 'sine', 0.01); }
-}
-function scoreVolume() { const R = TOUR.run; if (!SCORE.out) return; const c = SCORE.ctx, on = R?.playing && (TOUR.music || TOUR.rec); SCORE.out.gain.cancelScheduledValues(c.currentTime); SCORE.out.gain.setTargetAtTime(on ? 0.85 : 0, c.currentTime, on ? 0.5 : 0.12); }
-function scoreSeek(R) { if (!scoreInit()) return; SCORE.k = Math.ceil(R.t / TOUR_STEP); if (SCORE.k % 16 !== 0) scoreStep(R, SCORE.k, SCORE.ctx.currentTime + 0.05, true); scoreVolume(); }
-function scoreTick(R) {
-  if (!SCORE.out) return; const c = SCORE.ctx; while (SCORE.k * TOUR_STEP < R.t + 1.2 && SCORE.k * TOUR_STEP < R.plan.dur - 7) { scoreStep(R, SCORE.k, c.currentTime + (SCORE.k * TOUR_STEP - R.t), false); SCORE.k++; }
-  if (R.plan.dur - R.t < 6 && !R.outro) { R.outro = true; SCORE.out.gain.cancelScheduledValues(c.currentTime); SCORE.out.gain.setTargetAtTime(0, c.currentTime, 1.6); } else if (R.plan.dur - R.t >= 6) R.outro = false;
-}
-function scoreMute(tc = 0.12) { if (SCORE.out) { const c = SCORE.ctx; SCORE.out.gain.cancelScheduledValues(c.currentTime); SCORE.out.gain.setTargetAtTime(0, c.currentTime, tc); } }
-function scoreStop() { scoreMute(); }
+/* ---------- the score (light music and nature sound of each film): 92_score.js; SCORE_SET is the old per-theme score, kept only so the files that still fill it load ---------- */
+const SCORE_SET = {};
 
 /* ---------- recording: the picture with title, captions and credits drawn in, plus the score, into one video file ---------- */
 function tourWrap(g, text, maxW) {
@@ -3671,7 +3639,14 @@ async function tourStudioNext() {
   try {
     await S.post('/studio/log', { level: 'info', msg: `start ${tourStudioPos(S)} ${job.place} ${job.tour} ${job.lang}` });
     if (job.lang && job.lang !== I18N.lang) await setLang(job.lang); TOUR.cc = 'auto'; TOUR.voice = false;
-    const ropts = { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } };
+    const ropts = { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } };
+    if (job.rescore && !job.route) {   // only the music (92_score.js): no 3D scene is loaded — loading it made each film take 6–11 minutes (night of 2026-11-30)
+      if (!PLACE_BY_ID.get(job.place) && job.place.startsWith('wd-')) await loadCatalogueX();
+      const p = PLACE_BY_ID.get(job.place); if (!p) throw new Error('unknown place ' + job.place);
+      const set = job.long ? await fetchJSON('data/tours_long/' + job.long, { timeout: 30000 }) : await tourSetOf(p), tour = set?.tours.find(x => x.id === job.tour) || (job.long ? set?.tours[0] : null);
+      if (!tour) throw new Error('no tour ' + job.tour + ' at ' + job.place);
+      const R = { plan: tourPlan(set, tour, p) }; await scorePrepare(R); await scoreRescore(R, ropts); return;
+    }
     if (job.route) { await startRoute(job.route, job.view || job.tour, ropts); if (!TOUR.on) throw new Error('route did not start'); return; }
     if (!PLACE_BY_ID.get(job.place) && job.place.startsWith('wd-')) await loadCatalogueX();
     const p = PLACE_BY_ID.get(job.place); if (!p) throw new Error('unknown place ' + job.place);
@@ -3679,7 +3654,7 @@ async function tourStudioNext() {
       const set = await fetchJSON('data/tours_long/' + job.long, { timeout: 30000 }), tour = set.tours.find(x => x.id === job.tour) || set.tours[0];
       await longPhotosReady(set); await startTour(p, { set, tour }, ropts); if (!TOUR.on) throw new Error('long tour did not start'); return;
     }
-    await startTour(p, job.tour, { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } });
+    await startTour(p, job.tour, { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } });
     if (!TOUR.on) throw new Error('tour did not start');
   } catch (e) { await S.post('/studio/done', { job, result: { error: String(e.message || e) } }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); }
 }
@@ -5723,6 +5698,221 @@ function droneView(R) {
   const tw = g.measureText(tx).width + sz * 0.08; g.fillStyle = 'rgba(196,48,43,.92)'; g.beginPath(); if (g.roundRect) g.roundRect(cx - tw / 2, ty - sz * 0.05, tw, sz * 0.1, sz * 0.05); else g.rect(cx - tw / 2, ty - sz * 0.05, tw, sz * 0.1); g.fill(); g.fillStyle = '#fff'; g.fillText(tx, cx, ty); g.globalAlpha = 1;
 }
 
+/* ---------- the score: light music and nature sound of its own for every film (the user, 2026-11-29) ----------
+   Every film gets its own piece. Key, mode, chord progression, instruments and the pattern of the plucked notes are drawn from the
+   film's id, so the four films of one place, and any two places, sound different. The landscape the film shows decides the character
+   and the nature sound under it: the satellite picture at the film's subjects is sorted into sea, lake or river, forest, snow, desert,
+   city or open land (waves, a stream, birds, insects, wind, a far-off town); a night film gets crickets, a film at dusk a warmer tone.
+   All of it is made here by the program from oscillators and noise: no recording of anyone's music or sounds, so nothing can be
+   claimed. The same code renders the score of a finished film offline (scoreRender), which gives a film recorded with the old music
+   its new music without recording the picture again (studio.py --rescore). */
+const SCORE = { out: null, bus: null, k: 0, eng: null };
+const SC_VER = 2, SC_XF = 0.2;   // SC_XF: seconds by which the offline pieces overlap (studio.py cross-fades them)
+const scHash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const scRnd = (seed, k, salt) => { let x = Math.imul((seed ^ Math.imul(k + 1, 2654435761)) >>> 0, 1597334677) ^ Math.imul(salt + 7, 668265263); x ^= x >>> 15; x = Math.imul(x, 2246822519); x ^= x >>> 13; x = Math.imul(x, 3266489917); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+const scHz = m => 440 * 2 ** ((m - 69) / 12);
+const SC_PROGS = {   // four chords of four notes each, in semitones above the key note
+  bright: [[[0, 4, 7, 11], [5, 9, 12, 16], [9, 12, 16, 19], [7, 11, 14, 17]], [[0, 4, 7, 14], [-3, 0, 4, 7], [5, 9, 12, 16], [7, 11, 14, 19]], [[0, 4, 7, 11], [2, 5, 9, 12], [5, 9, 12, 16], [0, 4, 7, 14]], [[0, 7, 11, 16], [5, 9, 12, 16], [-3, 4, 7, 12], [7, 11, 14, 17]]],
+  calm: [[[0, 4, 7, 14], [5, 9, 12, 16], [0, 4, 7, 14], [7, 11, 14, 17]], [[0, 7, 14, 16], [-5, 2, 7, 11], [-3, 4, 9, 12], [5, 12, 16, 19]], [[0, 4, 11, 14], [-3, 4, 7, 12], [5, 9, 16, 19], [2, 9, 12, 17]], [[0, 7, 11, 16], [4, 7, 11, 14], [5, 9, 12, 16], [-1, 2, 7, 11]]],
+  minor: [[[0, 3, 7, 10], [-4, 0, 3, 7], [3, 7, 10, 14], [-2, 2, 5, 9]], [[0, 3, 7, 14], [5, 8, 12, 15], [-2, 2, 5, 10], [3, 7, 10, 14]], [[0, 3, 7, 10], [3, 7, 10, 14], [-2, 2, 5, 9], [-5, -2, 2, 5]], [[0, 7, 10, 15], [-4, 3, 7, 12], [-2, 5, 9, 14], [-5, 2, 7, 10]]],
+  modal: [[[0, 7, 14, 15], [-2, 5, 10, 14], [0, 7, 14, 15], [-4, 3, 8, 12]], [[0, 7, 12, 15], [1, 8, 13, 17], [0, 7, 12, 15], [-2, 5, 10, 13]], [[0, 7, 10, 15], [5, 9, 12, 17], [0, 7, 10, 15], [-2, 2, 5, 10]]],
+  open: [[[0, 7, 12, 14], [5, 12, 17, 19], [7, 14, 19, 21], [0, 7, 12, 16]], [[0, 5, 7, 12], [-2, 5, 7, 10], [0, 5, 7, 12], [3, 7, 10, 15]], [[0, 7, 14, 19], [-3, 4, 9, 16], [5, 12, 16, 21], [7, 14, 17, 23]]],
+};
+const SC_SCALES = { bright: [0, 2, 4, 7, 9], calm: [0, 2, 4, 7, 9, 11], minor: [0, 3, 5, 7, 10], modal: [0, 2, 3, 5, 7, 9, 10], open: [0, 2, 5, 7, 9] };
+const SC_SCENES = {   // character of the music and the nature sound for each kind of landscape (moods: tried in order, picked by the film)
+  sea: { moods: ['calm', 'bright', 'open'], chord: ['pad', 'strings'], arp: ['harp', 'kalimba'], mel: ['bell', 'flute'], amb: 'waves', ambG: 0.5 },
+  water: { moods: ['calm', 'bright'], chord: ['epiano', 'pad'], arp: ['kalimba', 'harp'], mel: ['flute', 'bell'], amb: 'stream', ambG: 0.42 },
+  forest: { moods: ['bright', 'calm', 'open'], chord: ['pad', 'epiano'], arp: ['harp', 'kalimba'], mel: ['flute'], amb: 'birds', ambG: 0.45 },
+  snow: { moods: ['open', 'minor', 'calm'], chord: ['strings', 'pad'], arp: ['harp', null], mel: ['bell'], amb: 'wind', ambG: 0.42 },
+  desert: { moods: ['modal', 'minor'], chord: ['drone', 'strings'], arp: ['kalimba', 'harp'], mel: ['flute', 'bell'], amb: 'breeze', ambG: 0.34 },
+  city: { moods: ['calm', 'bright'], chord: ['epiano'], arp: ['kalimba', null], mel: ['bell', 'flute'], amb: 'town', ambG: 0.3 },
+  land: { moods: ['open', 'bright', 'calm'], chord: ['pad', 'strings'], arp: ['harp', 'kalimba'], mel: ['flute', 'bell'], amb: 'fields', ambG: 0.36 },
+};
+const SC_THEME = { history: { moods: ['minor', 'modal'], chord: 'strings' }, culture: { moods: ['open', 'modal'], arp: 'kalimba' }, geography: { moods: ['open'], mel: 'bell' }, nature: { amb: 1.3 }, listing: { moods: ['calm', 'bright'], chord: 'epiano' }, estate: { moods: ['calm', 'bright'], chord: 'epiano' } };
+/* the landscape of a film: the satellite picture (Esri World Imagery, zoom 14) at its main subjects, longest shots first */
+async function scoreScene(plan) {
+  const pts = [], seen = new Set(), shots = (plan.shots || []).slice().sort((a, b) => (b.dur || 0) - (a.dur || 0));
+  for (const s of shots) { const A = s.A; const la = A?.lat ?? plan.place?.lat, lo = A?.lon ?? plan.place?.lon; if (la == null || lo == null) continue; const z = 14, x = Math.floor((lo + 180) / 360 * 2 ** z), y = Math.floor((1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z), k = x + '/' + y; if (!seen.has(k)) { seen.add(k); pts.push({ z, x, y, la }); } if (pts.length >= 4) break; }
+  if (!pts.length && plan.place?.lat != null) { const la = plan.place.lat, lo = plan.place.lon, z = 14; pts.push({ z, x: Math.floor((lo + 180) / 360 * 2 ** z), y: Math.floor((1 - Math.log(Math.tan(la * Math.PI / 180) + 1 / Math.cos(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z), la }); }
+  const n = { water: 0, green: 0, snow: 0, sand: 0, gray: 0, other: 0 }; let all = 0;
+  for (const p of pts) {
+    try {
+      const r = await fetch(`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${p.z}/${p.y}/${p.x}`, { mode: 'cors' }); if (!r.ok) continue;
+      const bmp = await createImageBitmap(await r.blob()), S = 64, cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(S, S) : Object.assign(document.createElement('canvas'), { width: S, height: S }), g = cv.getContext('2d'); g.drawImage(bmp, 0, 0, S, S);
+      const d = g.getImageData(0, 0, S, S).data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r0 = d[i], g0 = d[i + 1], b0 = d[i + 2], mx = Math.max(r0, g0, b0), mn = Math.min(r0, g0, b0), v = mx / 255, s = mx ? (mx - mn) / mx : 0; all++;
+        if (v > 0.82 && s < 0.13) n.snow++;
+        else if (b0 > r0 + 6 && b0 >= g0 - 4 && v < 0.62) n.water++;
+        else if (g0 > r0 + 3 && g0 >= b0 && s > 0.12) n.green++;
+        else if (r0 > g0 && g0 > b0 && s > 0.2 && v > 0.42) n.sand++;
+        else if (s < 0.14 && v > 0.32) n.gray++;
+        else n.other++;
+      }
+    } catch { }
+  }
+  if (!all) return null;
+  const f = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v / all])), lat = Math.abs(pts[0].la);
+  const scene = f.water >= 0.5 ? 'sea' : f.water >= 0.18 ? 'water' : f.snow >= 0.22 ? 'snow' : f.sand >= 0.32 ? 'desert' : f.gray >= 0.38 ? 'city' : f.green >= 0.42 ? 'forest' : 'land';
+  return { scene, f, tropic: lat < 24 };
+}
+/* the recipe of one film's score: everything drawn from its id (and its landscape when known) */
+function scoreRecipe(plan, sc) {
+  const seed = scHash((plan.id || '') + '|' + (plan.place?.id || '') + '|' + (plan.theme || '')), r = i => scRnd(seed, 900 + i, 3), pick = (a, i) => a[Math.floor(r(i) * a.length) % a.length];
+  const themeSc = { listing: 'city', estate: 'city', sports: 'city' }[plan.theme];
+  const scene = sc?.scene || themeSc || pick(['land', 'forest', 'water', 'sea'], 1), S = SC_SCENES[scene] || SC_SCENES.land, T = SC_THEME[plan.theme] || {};
+  const mood = r(2) < 0.55 && T.moods ? pick(T.moods, 3) : pick(S.moods, 4), progs = SC_PROGS[mood];
+  const times = (plan.shots || []).map(s => s.time || ''), night = times.filter(x => /night|moon|dark/.test(x)).length > times.length / 2, warm = times.filter(x => /dusk|dawn|golden|sunset|sunrise/.test(x)).length > times.length / 3;
+  return {
+    v: SC_VER, scene, mood, seed, root: 45 + Math.floor(r(5) * 11), prog: Math.floor(r(6) * progs.length), alt: Math.floor(r(7) * progs.length),
+    chord: T.chord && r(8) < 0.6 ? T.chord : pick(S.chord, 9), arp: T.arp && r(10) < 0.6 ? T.arp : pick(S.arp, 11), mel: T.mel && r(12) < 0.6 ? T.mel : pick(S.mel, 13),
+    arpPat: Array.from({ length: 8 }, (_, i) => i === 0 || r(20 + i) < 0.62), arpDir: r(14) < 0.5 ? 1 : -1, arpFast: mood === 'bright' && r(15) < 0.5, melP: 0.22 + r(16) * 0.2,
+    amb: night ? (scene === 'sea' ? 'waves' : scene === 'city' ? 'town' : 'night') : S.amb, ambG: S.ambG * (T.amb || 1) * (night ? 0.8 : 1), tropic: !!sc?.tropic, night, warm,
+    birds: [{ f0: 2600 + r(30) * 1800, f1: 3400 + r(31) * 2600, len: 0.05 + r(32) * 0.09, gap: 0.09 + r(33) * 0.12, n: 3 + Math.floor(r(34) * 4) }, { f0: 1800 + r(35) * 1200, f1: 2600 + r(36) * 1600, len: 0.12 + r(37) * 0.14, gap: 0.18 + r(38) * 0.2, n: 2 + Math.floor(r(39) * 3) }],
+    swell: 7 + r(40) * 4, gust: [11 + r(41) * 7, 5 + r(42) * 4, 17 + r(43) * 9], f: sc?.f || null,
+  };
+}
+/* one score engine on an audio context: music into `bus`, nature sound into `amb`, both into `out` */
+function scoreEngine(ctx, out, rc, dur) {
+  const comp = ctx.createDynamicsCompressor(), make = ctx.createGain(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.4; make.gain.value = 1.5; comp.connect(make).connect(out);
+  const bus = ctx.createGain(); bus.gain.value = rc.warm ? 0.92 : 1; const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = rc.night ? 2600 : rc.warm ? 3600 : 6000; bus.connect(tone); tone.connect(comp);
+  const d1 = ctx.createDelay(1), d2 = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(); d1.delayTime.value = 0.31 + (rc.seed % 7) * 0.01; d2.delayTime.value = 0.47; fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 2400; wet.gain.value = 0.45;
+  bus.connect(d1); d1.connect(d2); d2.connect(lp); lp.connect(fb); fb.connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(tone);
+  const amb = ctx.createGain(); amb.gain.value = rc.ambG; amb.connect(comp);
+  const E = { ctx, out, bus, amb, rc, dur, beds: null, progs: SC_PROGS[rc.mood], scale: SC_SCALES[rc.mood] };
+  E.noise = scoreNoise(ctx);
+  return E;
+}
+const SC_NOISE = new WeakMap();
+function scoreNoise(ctx) { let b = SC_NOISE.get(ctx); if (b) return b; const n = ctx.sampleRate * 3; b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let s = 12345 + c * 777; for (let i = 0; i < n; i++) { s = (Math.imul(s, 1103515245) + 12345) >>> 0; d[i] = (s / 4294967296 - 0.5) * 0.9; } } SC_NOISE.set(ctx, b); return b; }
+function scNode(E, at, panV) { const ctx = E.ctx, g = ctx.createGain(); g.gain.value = 0; if (panV && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = panV; g.connect(p); return [g, p]; } return [g, g]; }
+function scEnv(g, a, attack, hold, rel, peak) { g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(peak, a + attack); if (hold > 0) g.gain.setValueAtTime(peak, a + attack + hold); g.gain.exponentialRampToValueAtTime(0.0001, a + attack + hold + rel); }
+/* the instruments: soft pad, string section, electric piano, harp, kalimba, flute, bell, drone */
+function scVoice(E, kind, at, m, dur, gain, pan = 0) {
+  const ctx = E.ctx, a = Math.max(at, ctx.currentTime + 0.005), f = scHz(m), [g, o] = scNode(E, a, pan); o.connect(E.bus); const stop = [];
+  const osc = (type, hz, det = 0) => { const x = ctx.createOscillator(); x.type = type; x.frequency.value = hz; x.detune.value = det; stop.push(x); return x; };
+  if (kind === 'pad' || kind === 'drone') { for (const [t, d, w] of [['triangle', -6, 1], ['sine', 7, 0.7]]) { const x = osc(t, f, d), xg = ctx.createGain(); xg.gain.value = w; x.connect(xg).connect(g); } scEnv(g, a, Math.min(2.4, dur * 0.3), Math.max(0, dur - 5), 2.6, gain); }
+  else if (kind === 'strings') { const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.connect(g); for (const d of [-9, 0, 8]) osc('sawtooth', f, d).connect(lp); scEnv(g, a, Math.min(2.8, dur * 0.35), Math.max(0, dur - 5.5), 2.7, gain * 0.55); }
+  else if (kind === 'epiano') { const c = osc('sine', f), mo = osc('sine', f), mg = ctx.createGain(); mg.gain.setValueAtTime(f * 1.6, a); mg.gain.exponentialRampToValueAtTime(f * 0.05, a + 1.4); mo.connect(mg).connect(c.frequency); c.connect(g); scEnv(g, a, 0.008, 0, Math.min(dur, 3.2), gain * 1.1); }
+  else if (kind === 'harp') { const x = osc('triangle', f), y = osc('sine', f * 2), yg = ctx.createGain(); yg.gain.value = 0.25; x.connect(g); y.connect(yg).connect(g); scEnv(g, a, 0.004, 0, 2.4, gain); }
+  else if (kind === 'kalimba') { const x = osc('sine', f), y = osc('sine', f * 4.02), yg = ctx.createGain(); yg.gain.setValueAtTime(0.35, a); yg.gain.exponentialRampToValueAtTime(0.001, a + 0.25); x.connect(g); y.connect(yg).connect(g); scEnv(g, a, 0.003, 0, 1.3, gain * 1.1); }
+  else if (kind === 'flute') { const x = osc('sine', f), v = osc('sine', 5.1), vg = ctx.createGain(); vg.gain.value = f * 0.006; v.connect(vg).connect(x.frequency); const h = osc('triangle', f * 2), hg = ctx.createGain(); hg.gain.value = 0.08; x.connect(g); h.connect(hg).connect(g); scEnv(g, a, 0.12, Math.max(0, dur - 0.5), 0.45, gain * 0.9); }
+  else if (kind === 'piano') { [[1, 1], [2, 0.32], [3, 0.12], [4, 0.06]].forEach(([k, w]) => { const x = osc(k === 1 ? 'triangle' : 'sine', f * k * (1 + (k - 1) * 0.0007)), xg = ctx.createGain(); xg.gain.value = w; x.connect(xg).connect(g); }); scEnv(g, a, 0.004, 0, Math.min(3.4, dur + 1.5), gain * 1.05); }
+  else if (kind === 'drum') { const x = osc('sine', f); x.frequency.setValueAtTime(f * 1.8, a); x.frequency.exponentialRampToValueAtTime(f, a + 0.08); x.connect(g); scEnv(g, a, 0.003, 0, 0.45, gain); }
+  else if (kind === 'shaker') { const n = ctx.createBufferSource(), hp = ctx.createBiquadFilter(); n.buffer = E.noise; hp.type = 'highpass'; hp.frequency.value = 6500; n.connect(hp).connect(g); n.start(a, (m * 0.37) % 2); n.stop(a + 0.2); scEnv(g, a, 0.01, 0, 0.12, gain); }
+  else if (kind === 'bell') { const c = osc('sine', f), mo = osc('sine', f * 3.5), mg = ctx.createGain(); mg.gain.setValueAtTime(f * 2, a); mg.gain.exponentialRampToValueAtTime(f * 0.02, a + 2.5); mo.connect(mg).connect(c.frequency); c.connect(g); scEnv(g, a, 0.004, 0, 3.6, gain * 0.7); }
+  const end = a + dur + 4; for (const x of stop) { x.start(a); x.stop(end); }
+}
+/* the nature sound that runs under the whole film (a bed of filtered noise), shaped step by step in scoreStep */
+function scoreBeds(E, at, filmT = 0) {
+  const ctx = E.ctx, rc = E.rc, B = E.beds = {};
+  const bed = (type, fq, q, g0) => { const s = ctx.createBufferSource(); s.buffer = E.noise; s.loop = true; const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = fq; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = g0; s.connect(fl).connect(g).connect(E.amb); s.start(Math.max(at, ctx.currentTime), filmT % E.noise.duration); return { s, fl, g }; };
+  if (rc.amb === 'waves') { B.a = bed('lowpass', 620, 0.4, 0.2); B.b = bed('bandpass', 2400, 0.5, 0.02); }
+  else if (rc.amb === 'stream') { B.a = bed('bandpass', 1700, 0.8, 0.32); B.b = bed('lowpass', 380, 0.5, 0.18); }
+  else if (rc.amb === 'wind' || rc.amb === 'breeze') { B.a = bed('bandpass', 520, 1.3, rc.amb === 'wind' ? 0.5 : 0.3); }
+  else if (rc.amb === 'town') { B.a = bed('lowpass', 210, 0.6, 0.3); }
+  else if (rc.amb === 'fields' || rc.amb === 'birds' || rc.amb === 'night') { B.a = bed('bandpass', 900, 0.7, 0.06); }
+  if ((rc.amb === 'birds' && rc.tropic) || rc.amb === 'night') { const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(); o.frequency.value = rc.amb === 'night' ? 4300 : 5200; lfo.type = 'square'; lfo.frequency.value = rc.amb === 'night' ? 18 : 34; lg.gain.value = 0.5; g.gain.value = 0; const dc = ctx.createGain(); dc.gain.value = 0; lfo.connect(lg).connect(g.gain); o.connect(g); const g2 = ctx.createGain(); g2.gain.value = 0; g.connect(g2).connect(E.amb); const t = Math.max(at, ctx.currentTime); o.start(t); lfo.start(t); B.ins = { o, lfo, g: g2 }; }
+}
+function scoreBedsStop(E, at) { if (!E?.beds) return; for (const b of Object.values(E.beds)) try { (b.s || b.o).stop(at); b.lfo?.stop(at); } catch { } E.beds = null; }
+const scWave = (rc, t) => { const p = rc.swell, u = (t % p) / p; return 0.25 + 0.75 * Math.pow(Math.max(0, Math.sin(Math.PI * u)), 1.6); };
+const scGust = (rc, t) => { const [a, b, c] = rc.gust; return 0.55 + 0.25 * Math.sin(t * 2 * Math.PI / a) + 0.12 * Math.sin(t * 2 * Math.PI / b + 1.3) + 0.08 * Math.sin(t * 2 * Math.PI / c + 2.1); };
+/* one step (TOUR_STEP seconds) of the film at film time k·STEP, played at context time `at` */
+function scoreStep(E, k, at, late) {
+  const rc = E.rc, ctx = E.ctx, t = k * TOUR_STEP, end = E.dur || 1e9, bar = Math.floor(k / 16), sect = Math.floor(bar / 8), long = end > 600;
+  const prog = E.progs[(long && sect % 4 === 2 ? rc.alt : rc.prog) % E.progs.length], ch = prog[bar % prog.length], R = (i, s) => scRnd(rc.seed, i, s);
+  const root = rc.root + (long && sect % 4 === 3 ? 2 : 0), body = t > 12 && t < end - 10, quiet = t < 12;
+  if (k % 16 === 0 || late) {   // the chord, held for the bar, and the bass note
+    const rest = (16 - k % 16) * TOUR_STEP + 0.9;
+    if (rc.chord === 'drone') { scVoice(E, 'pad', at, root - 12, rest, 0.09); scVoice(E, 'pad', at, root - 5, rest, 0.05); scVoice(E, 'strings', at, root + ch[1], rest, 0.035); }
+    else if (rc.chord === 'piano') { ch.forEach((n, i) => scVoice(E, 'piano', at + i * 0.03, root + n, rest, 0.04)); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.06); }
+    else if (rc.chord === 'epiano') { ch.forEach((n, i) => scVoice(E, 'epiano', at + i * 0.012, root + n, rest, 0.045 * (quiet ? 0.8 : 1))); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.07); }
+    else { ch.forEach((n, i) => scVoice(E, rc.chord, at, root + n, rest, (rc.chord === 'strings' ? 0.05 : 0.05) * (i ? 1 : 1.1))); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.085); }
+  }
+  if (late) return;
+  if (rc.perc && body && sect % 4 !== 3) {   // a light pulse: a soft low drum on the beat, or a shaker on the off-beats (culture, history, the property films)
+    if (rc.perc === 'drum' && k % 4 === 0) scVoice(E, 'drum', at, root - 12 + (k % 16 === 0 ? 0 : 7), 0.5, k % 16 === 0 ? 0.16 : 0.09);
+    if (rc.perc === 'shaker' && k % 2 === 1) scVoice(E, 'shaker', at, k, 0.15, 0.035 + R(k, 59) * 0.02);
+  }
+  if (rc.chord === 'piano' && k % 4 === 2 && body && R(k, 50) < 0.6) ch.slice(1).forEach((n, i) => scVoice(E, 'piano', at + i * 0.02, root + n, 2, 0.03));
+  if (rc.chord === 'epiano' && k % 4 === 2 && body && R(k, 51) < 0.55) ch.slice(1).forEach((n, i) => scVoice(E, 'epiano', at + i * 0.015, root + n, 1.6, 0.025));
+  if (rc.arp && body) {   // the plucked notes running through the chord, in this film's own pattern
+    const pat = rc.arpPat, sub = rc.arpFast ? [0, 0.5] : [0];
+    for (const o of sub) { const j = (k * sub.length + sub.indexOf(o)) % 8; if (!pat[j] || (sect % 3 === 2 && R(k, 52 + o * 10) < 0.5)) continue; const tones = [...ch, ch[0] + 12, ch[1] + 12], i = (k * sub.length + (o ? 1 : 0)) % tones.length, n = tones[rc.arpDir > 0 ? i : tones.length - 1 - i]; scVoice(E, rc.arp, at + o * TOUR_STEP, root + 12 + n, 1.2, 0.05, (R(k, 53) - 0.5) * 0.5); }
+  }
+  if (rc.mel && body && k % 2 === 0 && R(k, 54) < rc.melP) {   // a few notes of melody above
+    const sc = E.scale, deg = Math.floor(R(k, 55) * sc.length), oct = R(k, 56) < 0.3 ? 24 : 12, len = rc.mel === 'flute' ? 0.9 + R(k, 57) * 1.4 : 3;
+    scVoice(E, rc.mel, at, root + sc[deg] + oct, len, rc.mel === 'bell' ? 0.05 : 0.045, (R(k, 58) - 0.5) * 0.6);
+  }
+  scoreAmbStep(E, k, at, t, end);
+}
+function scoreAmbStep(E, k, at, t, end) {
+  const rc = E.rc, ctx = E.ctx, B = E.beds || {}, R = s => scRnd(rc.seed, k, s), a = Math.max(at, ctx.currentTime + 0.005), fade = Math.min(1, t / 4, Math.max(0, (end - t) / 6));
+  if (rc.amb === 'waves' && B.a) { const w = scWave(rc, t); B.a.g.gain.setTargetAtTime(0.06 + 0.3 * w * fade, a, 0.5); B.a.fl.frequency.setTargetAtTime(380 + 700 * w, a, 0.6); B.b.g.gain.setTargetAtTime(0.03 * Math.pow(w, 3) * fade, a, 0.4); }
+  if ((rc.amb === 'wind' || rc.amb === 'breeze') && B.a) { const w = scGust(rc, t); B.a.g.gain.setTargetAtTime((rc.amb === 'wind' ? 0.5 : 0.3) * w * fade, a, 0.8); B.a.fl.frequency.setTargetAtTime(300 + 650 * w, a, 1); }
+  if (rc.amb === 'stream' && B.a) { B.a.g.gain.setTargetAtTime(0.3 * fade, a, 0.5); B.b.g.gain.setTargetAtTime(0.16 * fade, a, 0.5); for (let i = 0; i < 3; i++) if (R(60 + i) < 0.75) { const b0 = a + R(63 + i) * TOUR_STEP, f0 = 420 + R(66 + i) * 900, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f0, b0); o.frequency.exponentialRampToValueAtTime(f0 * 1.7, b0 + 0.05); g.gain.setValueAtTime(0.0001, b0); g.gain.linearRampToValueAtTime(0.03 * fade, b0 + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, b0 + 0.06); o.connect(g).connect(E.amb); o.start(b0); o.stop(b0 + 0.08); } }
+  if (rc.amb === 'town' && B.a) B.a.g.gain.setTargetAtTime(0.22 * fade * (0.8 + 0.2 * scGust(rc, t)), a, 1);
+  if (B.a && (rc.amb === 'fields' || rc.amb === 'birds' || rc.amb === 'night')) B.a.g.gain.setTargetAtTime(0.05 * fade * scGust(rc, t), a, 1);
+  if (B.ins) { const on = Math.sin(t * 2 * Math.PI / (rc.amb === 'night' ? 9 : 14) + rc.seed % 5) > -0.2; B.ins.g.gain.setTargetAtTime((on ? (rc.amb === 'night' ? 0.012 : 0.008) : 0) * fade, a, 0.7); }
+  const birdP = rc.amb === 'birds' ? 0.1 : rc.amb === 'fields' ? 0.06 : rc.amb === 'water' || rc.amb === 'stream' ? 0.03 : 0;
+  if (birdP && fade > 0.3 && R(70) < birdP) {   // a little phrase of birdsong, left or right
+    const sp = rc.birds[R(71) < 0.65 ? 0 : 1], pan = (R(72) - 0.5) * 1.4, g0 = 0.018 + R(73) * 0.02; let b0 = a + R(74) * TOUR_STEP;
+    for (let i = 0; i < sp.n; i++) { const o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null, f0 = sp.f0 * (1 + (R(75 + i) - 0.5) * 0.12), f1 = sp.f1 * (1 + (R(80 + i) - 0.5) * 0.12); o.frequency.setValueAtTime(f0, b0); o.frequency.exponentialRampToValueAtTime(f1, b0 + sp.len); g.gain.setValueAtTime(0.0001, b0); g.gain.linearRampToValueAtTime(g0, b0 + sp.len * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, b0 + sp.len); if (p) { p.pan.value = pan; o.connect(g).connect(p).connect(E.amb); } else o.connect(g).connect(E.amb); o.start(b0); o.stop(b0 + sp.len + 0.02); b0 += sp.len + sp.gap; }
+  }
+  if (rc.amb === 'night' && fade > 0.3 && R(90) < 0.5) for (let i = 0; i < 3; i++) { const b0 = a + R(91) * 0.2 + i * 0.07, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 4100 + (rc.seed % 300); g.gain.setValueAtTime(0.0001, b0); g.gain.linearRampToValueAtTime(0.01, b0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, b0 + 0.03); o.connect(g).connect(E.amb); o.start(b0); o.stop(b0 + 0.04); }
+}
+/* live: the film playing on the site or being recorded */
+function scoreInit() {
+  const ctx = AUDIO.ctx; if (!ctx) return false; if (SCORE.out && SCORE.ctx === ctx) return true;
+  const out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination); Object.assign(SCORE, { ctx, out, eng: null }); return true;
+}
+function scoreFor(R) {   // this film's engine (made once per film, from its landscape when that is known by then)
+  if (SCORE.eng && SCORE.eng.R === R) return SCORE.eng;
+  if (SCORE.eng) scoreBedsStop(SCORE.eng, SCORE.ctx.currentTime + 0.3);
+  const rc = R.score || scoreRecipe(R.plan, null), E = scoreEngine(SCORE.ctx, SCORE.out, rc, R.plan.dur); E.R = R; SCORE.eng = E; return E;
+}
+function scoreVolume() { const R = TOUR.run; if (!SCORE.out) return; const c = SCORE.ctx, on = R?.playing && (TOUR.music || TOUR.rec); SCORE.out.gain.cancelScheduledValues(c.currentTime); SCORE.out.gain.setTargetAtTime(on ? 0.85 : 0, c.currentTime, on ? 0.5 : 0.12); }
+function scoreSeek(R) { if (!scoreInit()) return; const E = scoreFor(R); if (!E.beds) scoreBeds(E, SCORE.ctx.currentTime + 0.05); SCORE.k = Math.ceil(R.t / TOUR_STEP); if (SCORE.k % 16 !== 0) scoreStep(E, SCORE.k, SCORE.ctx.currentTime + 0.05, true); scoreVolume(); }
+function scoreTick(R) {
+  if (!SCORE.out) return; const c = SCORE.ctx, E = scoreFor(R); if (!E.beds) scoreBeds(E, c.currentTime + 0.05);
+  while (SCORE.k * TOUR_STEP < R.t + 1.2 && SCORE.k * TOUR_STEP < R.plan.dur - 7) { scoreStep(E, SCORE.k, c.currentTime + (SCORE.k * TOUR_STEP - R.t), false); SCORE.k++; }
+  if (R.plan.dur - R.t < 6 && !R.outro) { R.outro = true; SCORE.out.gain.cancelScheduledValues(c.currentTime); SCORE.out.gain.setTargetAtTime(0, c.currentTime, 1.6); } else if (R.plan.dur - R.t >= 6) R.outro = false;
+}
+function scoreMute(tc = 0.12) { if (SCORE.out) { const c = SCORE.ctx; SCORE.out.gain.cancelScheduledValues(c.currentTime); SCORE.out.gain.setTargetAtTime(0, c.currentTime, tc); } }
+function scoreStop() { scoreMute(); if (SCORE.eng) { scoreBedsStop(SCORE.eng, SCORE.ctx.currentTime + 1); SCORE.eng = null; } }
+/* the music chosen for each film on YouTube (data/score.json, made by tools/make_score_plan.py so that no two films sound alike and each
+   fits its theme and landscape); any other tour gets its recipe here, from its landscape. A recording waits for it (startTour). */
+let SC_PLAN = null;
+const scorePlan = () => SC_PLAN ||= fetch('data/score.json').then(r => r.ok ? r.json() : {}).then(d => d.films || {}).catch(() => ({}));
+function scorePrepare(R) {
+  const key = (R.plan.place?.id || '') + '/' + (R.plan.long ? 'long' : R.plan.id);
+  R.scoreP = scorePlan().then(P => { const e = P[key]; return e ? Object.assign(scoreRecipe(R.plan, { scene: e.scene, tropic: e.tropic }), e, { v: SC_VER, planned: true }) : scoreScene(R.plan).catch(() => null).then(sc => scoreRecipe(R.plan, sc)); })
+    .then(rc => { R.score = rc; return rc; }); return R.scoreP;
+}
+/* offline: the whole score of a film, in pieces of `piece` seconds, as 16-bit WAV files (studio.py --rescore joins them) */
+async function scoreRender(plan, rc, from = 0, len = 120, sr = 48000) {
+  const pre = 12, t0 = Math.max(0, from - pre), t1 = Math.min(plan.dur, from + len + SC_XF), n = Math.ceil((t1 - t0) * sr), ctx = new OfflineAudioContext(2, n, sr);
+  const out = ctx.createGain(); out.connect(ctx.destination); const E = scoreEngine(ctx, out, rc, plan.dur);
+  const g = out.gain, outro = plan.dur - 6 - t0; g.setValueAtTime(0, 0); if (t0 === 0) g.setTargetAtTime(0.85, 0, 0.5); else g.setValueAtTime(0.85, 0); if (outro < t1 - t0) g.setTargetAtTime(0, Math.max(0, outro), 1.6);
+  scoreBeds(E, 0, t0);
+  for (let k = Math.ceil(t0 / TOUR_STEP); k * TOUR_STEP < t1 && k * TOUR_STEP < plan.dur - 7; k++) scoreStep(E, k, k * TOUR_STEP - t0, false);
+  const buf = await ctx.startRendering(), skip = Math.round((from - t0) * sr), m = buf.length - skip, L = buf.getChannelData(0), Rr = buf.getChannelData(1), dv = new DataView(new ArrayBuffer(44 + m * 4));
+  const w = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0))); w(0, 'RIFF'); dv.setUint32(4, 36 + m * 4, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true); dv.setUint32(24, sr, true); dv.setUint32(28, sr * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, m * 4, true);
+  let peak = 0; for (let i = 0; i < m; i++) { const a = L[skip + i], b = Rr[skip + i]; peak = Math.max(peak, Math.abs(a), Math.abs(b)); dv.setInt16(44 + i * 4, Math.max(-1, Math.min(1, a)) * 32767, true); dv.setInt16(46 + i * 4, Math.max(-1, Math.min(1, b)) * 32767, true); }
+  return { wav: dv.buffer, peak, secs: m / sr };
+}
+/* Studio --rescore: the new score of a film already recorded, sent to studio.py piece by piece */
+async function scoreRescore(R, opts) {
+  const plan = R.plan, rc = R.scoreP ? await R.scoreP : await scorePrepare(R), piece = 60; let k = 0;   // one-minute pieces: an offline render grows faster than its length (a 300 s piece took 140 s, five 60 s pieces 42 s; 2026-11-30)
+  try {
+    for (let from = 0; from < plan.dur; from += piece, k++) {
+      const r = await scoreRender(plan, rc, from, piece), q = await fetch('/studio/put?name=' + encodeURIComponent(opts.name + '.score' + String(k).padStart(3, '0') + '.wav'), { method: 'POST', body: r.wav }); if (!q.ok) throw new Error('save ' + q.status);
+    }
+    await fetch('/studio/put?name=' + encodeURIComponent(opts.name + '.score.json'), { method: 'POST', body: JSON.stringify({ v: SC_VER, dur: plan.dur, pieces: k, piece, overlap: SC_XF, recipe: rc }) });
+    opts.done?.({ name: opts.name, rescored: k, scene: rc.scene, mood: rc.mood });
+  } catch (e) { opts.done?.({ error: 'rescore: ' + (e.message || e) }); }
+}
+
 /* ---------- 深度長片 Long editions (YouTube only): a place in depth, 5 minutes or more (30+ for rich places) ----------
    A long edition is a researched script of its own (tours_long/NN_<place>_long.json → data/tours_long/<place>.json) that the site
    does not list: the GitHub site keeps the five-minute films, the long ones are recorded by the Studio (studio.py --long) for YouTube.
@@ -5777,6 +5967,50 @@ function longPaint(g, W, H, R, F) {
   }
   g.restore();
 }
+
+/* ---------- ancient stone sites and morning mist (picture check before publishing, the user 2026-11-29 09:40) ----------
+   At an archaeological site the OpenStreetMap buildings are temples, pyramids and ruins with their real heights. Drawn like the rest of the
+   world they became grey office towers with rows of windows (the Tikal films of 2026-11-26/28: "eight temple-pyramids" over tower blocks).
+   Here, within a radius of the site, they are drawn in stone, without windows; a 'pyramid' site stacks them as stepped tiers with a small
+   shrine on top. Places are added only after their films have been looked at. */
+const STONE_SITES = {
+  'unesco-64': { r: 22000, form: 'pyramid', tint: ['#b9b09a', '#aaa28d', '#c2b8a1', '#a09884', '#b3a48a'] },   // Tikal and Uaxactún (Flores, 64 km, stays a town)
+};
+function bldStone() { return (APP.place && STONE_SITES[APP.place.id]) || null; }
+
+/* one building of a stone site: its tiers (scaled copies of the footprint about its centre, vertical walls, a flat top) are pushed into
+   P N U C (position, normal, uv, colour) only when all of it was made; false leaves the building to be drawn as usual */
+function stoneBuilding(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
+  try {
+    const h = y1 - y0; if (!(h > 0.5) || outer.length < 4) return false;
+    const tiers = [];
+    if (S.form === 'pyramid' && h >= 10) {
+      const n = Math.max(3, Math.min(6, Math.round(h / 9))), body = h * 0.78;
+      for (let i = 0; i < n; i++) tiers.push([1 - 0.5 * i / n, y0 + body * i / n, y0 + body * (i + 1) / n]);
+      tiers.push([0.3, y0 + body, y1]);                                                   // the shrine (a roof comb at Tikal)
+    } else tiers.push([1, y0, y1]);
+    const ring = outer.slice(0, -1), lp = [], ln = [], lu = [], lc = [], col = new THREE.Color(S.tint[seed % S.tint.length]);
+    const wallC = col.clone(), topC = col.clone().multiplyScalar(1.08), shrineC = col.clone().multiplyScalar(0.82);
+    tiers.forEach(([s, ya, yb], k) => {
+      const pts = ring.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s]), wc = k === tiers.length - 1 && tiers.length > 1 ? shrineC : wallC;
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], len = Math.hypot(bx - ax, bz - az); if (len < 0.05) continue;
+        const nx = (bz - az) / len, nz = -(bx - ax) / len;
+        for (const [x, y, z] of [[ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, ya, az], [bx, yb, bz], [ax, yb, az]]) { lp.push(x, y, z); ln.push(nx, 0, nz); lu.push(ROOF_UV[0], ROOF_UV[1]); lc.push(wc.r, wc.g, wc.b); }
+      }
+      const contour = pts.map(([x, z]) => new THREE.Vector2(x, z)), tris = THREE.ShapeUtils.triangulateShape(contour, []);
+      for (const tri of tris) for (const q of [tri[0], tri[2], tri[1]]) { const v = contour[q]; lp.push(v.x, yb, v.y); ln.push(0, 1, 0); lu.push(ROOF_UV[0], ROOF_UV[1]); lc.push(topC.r, topC.g, topC.b); }
+    });
+    if (!lp.length || lp.length / 3 !== lu.length / 2 || lp.length !== lc.length) return false;
+    for (let i = 0; i < lp.length; i++) { P.push(lp[i]); N.push(ln[i]); C.push(lc[i]); }
+    for (let i = 0; i < lu.length; i++) U.push(lu[i]);
+    return true;
+  } catch { return false; }
+}
+
+/* fog in a film seen from the air: morning mist lying over the land, which still shows through (the 'fog' preset, 500 m visibility and a
+   cloud deck 60 m up, turned the Tikal nature film white from end to end). The viewer's own 'fog' setting outside a film is unchanged. */
+WEATHER_PRESETS.mist = { cloud: 55, vis: 4000, wind: 1, gust: 2, precip: 0, hs: 0.3, kind: 'mixed', base: 40 };
 
 window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, tourPaint, LONG, longPhotosReady, longPaint, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
