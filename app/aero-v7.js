@@ -5707,7 +5707,7 @@ function droneView(R) {
    claimed. The same code renders the score of a finished film offline (scoreRender), which gives a film recorded with the old music
    its new music without recording the picture again (studio.py --rescore). */
 const SCORE = { out: null, bus: null, k: 0, eng: null };
-const SC_VER = 2, SC_XF = 0.2;   // SC_XF: seconds by which the offline pieces overlap (studio.py cross-fades them)
+const SC_VER = 3, SC_XF = 0.2;   // SC_XF: seconds by which the offline pieces overlap (studio.py cross-fades them)
 const scHash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const scRnd = (seed, k, salt) => { let x = Math.imul((seed ^ Math.imul(k + 1, 2654435761)) >>> 0, 1597334677) ^ Math.imul(salt + 7, 668265263); x ^= x >>> 15; x = Math.imul(x, 2246822519); x ^= x >>> 13; x = Math.imul(x, 3266489917); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
 const scHz = m => 440 * 2 ** ((m - 69) / 12);
@@ -5772,6 +5772,42 @@ function scoreRecipe(plan, sc) {
     swell: 7 + r(40) * 4, gust: [11 + r(41) * 7, 5 + r(42) * 4, 17 + r(43) * 9], f: sc?.f || null,
   };
 }
+/* several pieces in one film (the user, 2026-11-30 18:50: 「自然輕音樂請都做多首不重複」): a five-minute film plays three pieces of about a minute
+   and a half, a long film one every ~95 s. Each has its own key, mode, chords, instruments, plucked pattern and a tune of its own (two
+   phrases, A and B: A A B A). The first is the one chosen for the film (data/score.json); the others are drawn from the film's seed, in a
+   related key and a neighbouring mode, never with the same chord instrument as the piece before. A piece breathes out over its last bar
+   (chords only) and the next comes in on its chords before its tune starts. */
+const SC_CHORD_VOL = { pad: 0.6, strings: 0.72, drone: 0.8, epiano: 1, piano: 1.1 };   // held chords sound louder than struck ones: the pieces of a film at one level
+const SC_NEXT = { bright: ['calm', 'open'], calm: ['bright', 'open'], open: ['bright', 'calm', 'modal'], minor: ['modal', 'open'], modal: ['minor', 'open'] };
+function scoreSongs(rc, dur) {
+  const B = Math.max(1, Math.floor((dur || 300) / (16 * TOUR_STEP))), n = Math.max(1, Math.round((dur || 300) / 95)), songs = []; let prev = null;
+  for (let i = 0; i < n; i++) {
+    const r = j => scRnd(rc.seed, 3000 + i * 61 + j, 17), pick = (a, j) => a[Math.floor(r(j) * a.length) % a.length];
+    let s;
+    if (!prev) s = { mood: rc.mood, root: rc.root, prog: rc.prog, alt: rc.alt, chord: rc.chord, arp: rc.arp, mel: rc.mel, arpPat: rc.arpPat, arpDir: rc.arpDir, arpFast: rc.arpFast, melP: rc.melP, perc: rc.perc };
+    else {
+      const mood = r(1) < 0.7 ? pick(SC_NEXT[prev.mood] || ['calm'], 2) : prev.mood, np = SC_PROGS[mood].length;
+      let prog = Math.floor(r(3) * np) % np; if (mood === prev.mood && prog === prev.prog) prog = (prog + 1) % np;
+      let root = prev.root + pick([5, 7, -5, -7, 2, -2, 3, -3], 4); while (root > 56) root -= 12; while (root < 45) root += 12;
+      const chord = pick(['pad', 'strings', 'epiano', 'piano'].filter(c => c !== prev.chord), 6), arp = r(7) < 0.12 ? null : pick(['harp', 'kalimba', 'piano'].filter(c => c !== prev.arp && c !== chord), 8);
+      s = { mood, root, prog, alt: (prog + 1 + Math.floor(r(5) * Math.max(1, np - 1))) % np, chord, arp, mel: pick(['flute', 'bell', 'kalimba'].filter(c => c !== prev.mel && c !== arp), 9),
+            arpPat: Array.from({ length: 8 }, (_, j) => j === 0 || r(20 + j) < 0.6), arpDir: r(10) < 0.5 ? 1 : -1, arpFast: (mood === 'bright' || mood === 'open') && r(11) < 0.45,
+            melP: 0.24 + r(12) * 0.2, perc: rc.perc && r(13) < 0.6 ? rc.perc : null };
+    }
+    s.bar0 = Math.floor(i * B / n); s.bars = Math.floor((i + 1) * B / n) - s.bar0;
+    const len = SC_SCALES[s.mood].length, tune = salt => {   // a phrase of two bars: a note (or a rest) every second
+      const m = []; let d = len + Math.floor(r(salt) * len);
+      for (let j = 0; j < 16; j++) {
+        if (j % 8 !== 7 && r(salt + 1 + j) < s.melP * 1.6) { d = Math.max(0, Math.min(2 * len - 1, d + pick([-2, -1, -1, 0, 1, 1, 2], salt + 20 + j))); m.push({ d, len: j % 4 === 0 ? 2.2 : 0.8 + r(salt + 40 + j) * 0.9 }); }
+        else m.push(null);
+      }
+      return m;
+    };
+    s.A = tune(100); s.B = tune(200);
+    songs.push(prev = s);
+  }
+  return songs;
+}
 /* one score engine on an audio context: music into `bus`, nature sound into `amb`, both into `out` */
 function scoreEngine(ctx, out, rc, dur) {
   const comp = ctx.createDynamicsCompressor(), make = ctx.createGain(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.4; make.gain.value = 1.5; comp.connect(make).connect(out);
@@ -5779,7 +5815,7 @@ function scoreEngine(ctx, out, rc, dur) {
   const d1 = ctx.createDelay(1), d2 = ctx.createDelay(1), fb = ctx.createGain(), lp = ctx.createBiquadFilter(), wet = ctx.createGain(); d1.delayTime.value = 0.31 + (rc.seed % 7) * 0.01; d2.delayTime.value = 0.47; fb.gain.value = 0.42; lp.type = 'lowpass'; lp.frequency.value = 2400; wet.gain.value = 0.45;
   bus.connect(d1); d1.connect(d2); d2.connect(lp); lp.connect(fb); fb.connect(d1); d1.connect(wet); d2.connect(wet); wet.connect(tone);
   const amb = ctx.createGain(); amb.gain.value = rc.ambG; amb.connect(comp);
-  const E = { ctx, out, bus, amb, rc, dur, beds: null, progs: SC_PROGS[rc.mood], scale: SC_SCALES[rc.mood] };
+  const E = { ctx, out, bus, amb, rc, dur, beds: null, progs: SC_PROGS[rc.mood], scale: SC_SCALES[rc.mood], songs: scoreSongs(rc, dur) };
   E.noise = scoreNoise(ctx);
   return E;
 }
@@ -5819,30 +5855,32 @@ const scWave = (rc, t) => { const p = rc.swell, u = (t % p) / p; return 0.25 + 0
 const scGust = (rc, t) => { const [a, b, c] = rc.gust; return 0.55 + 0.25 * Math.sin(t * 2 * Math.PI / a) + 0.12 * Math.sin(t * 2 * Math.PI / b + 1.3) + 0.08 * Math.sin(t * 2 * Math.PI / c + 2.1); };
 /* one step (TOUR_STEP seconds) of the film at film time k·STEP, played at context time `at` */
 function scoreStep(E, k, at, late) {
-  const rc = E.rc, ctx = E.ctx, t = k * TOUR_STEP, end = E.dur || 1e9, bar = Math.floor(k / 16), sect = Math.floor(bar / 8), long = end > 600;
-  const prog = E.progs[(long && sect % 4 === 2 ? rc.alt : rc.prog) % E.progs.length], ch = prog[bar % prog.length], R = (i, s) => scRnd(rc.seed, i, s);
-  const root = rc.root + (long && sect % 4 === 3 ? 2 : 0), body = t > 12 && t < end - 10, quiet = t < 12;
+  const rc = E.rc, t = k * TOUR_STEP, end = E.dur || 1e9, bar = Math.floor(k / 16), R = (i, s) => scRnd(rc.seed, i, s);
+  const S = E.songs, si = S.findIndex(x => bar < x.bar0 + x.bars), s = S[si < 0 ? S.length - 1 : si];
+  const lb = Math.max(0, bar - s.bar0), sect = Math.floor(lb / 4), progs = SC_PROGS[s.mood], prog = progs[(sect % 4 === 2 ? s.alt : s.prog) % progs.length], ch = prog[lb % prog.length];
+  const root = s.root, body = t > 12 && t < end - 10, quiet = t < 12, last = s.bars > 3 && lb === s.bars - 1, first = s !== S[0] && lb === 0, soft = (last ? 0.75 : 1) * (SC_CHORD_VOL[s.chord] || 1);
   if (k % 16 === 0 || late) {   // the chord, held for the bar, and the bass note
     const rest = (16 - k % 16) * TOUR_STEP + 0.9;
-    if (rc.chord === 'drone') { scVoice(E, 'pad', at, root - 12, rest, 0.09); scVoice(E, 'pad', at, root - 5, rest, 0.05); scVoice(E, 'strings', at, root + ch[1], rest, 0.035); }
-    else if (rc.chord === 'piano') { ch.forEach((n, i) => scVoice(E, 'piano', at + i * 0.03, root + n, rest, 0.04)); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.06); }
-    else if (rc.chord === 'epiano') { ch.forEach((n, i) => scVoice(E, 'epiano', at + i * 0.012, root + n, rest, 0.045 * (quiet ? 0.8 : 1))); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.07); }
-    else { ch.forEach((n, i) => scVoice(E, rc.chord, at, root + n, rest, (rc.chord === 'strings' ? 0.05 : 0.05) * (i ? 1 : 1.1))); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.085); }
+    if (s.chord === 'drone') { scVoice(E, 'pad', at, root - 12, rest, 0.09 * soft); scVoice(E, 'pad', at, root - 5, rest, 0.05 * soft); scVoice(E, 'strings', at, root + ch[1], rest, 0.035 * soft); }
+    else if (s.chord === 'piano') { ch.forEach((n, i) => scVoice(E, 'piano', at + i * 0.03, root + n, rest, 0.04 * soft)); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.06 * soft); }
+    else if (s.chord === 'epiano') { ch.forEach((n, i) => scVoice(E, 'epiano', at + i * 0.012, root + n, rest, 0.045 * (quiet ? 0.8 : 1) * soft)); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.07 * soft); }
+    else { ch.forEach((n, i) => scVoice(E, s.chord, at, root + n, rest, 0.05 * (i ? 1 : 1.1) * soft)); scVoice(E, 'pad', at, root + ch[0] - 12, rest, 0.085 * soft); }
   }
   if (late) return;
-  if (rc.perc && body && sect % 4 !== 3) {   // a light pulse: a soft low drum on the beat, or a shaker on the off-beats (culture, history, the property films)
-    if (rc.perc === 'drum' && k % 4 === 0) scVoice(E, 'drum', at, root - 12 + (k % 16 === 0 ? 0 : 7), 0.5, k % 16 === 0 ? 0.16 : 0.09);
-    if (rc.perc === 'shaker' && k % 2 === 1) scVoice(E, 'shaker', at, k, 0.15, 0.035 + R(k, 59) * 0.02);
+  if (s.perc && body && !last && !first && sect % 4 !== 3) {   // a light pulse: a soft low drum on the beat, or a shaker on the off-beats
+    if (s.perc === 'drum' && k % 4 === 0) scVoice(E, 'drum', at, root - 12 + (k % 16 === 0 ? 0 : 7), 0.5, k % 16 === 0 ? 0.16 : 0.09);
+    if (s.perc === 'shaker' && k % 2 === 1) scVoice(E, 'shaker', at, k, 0.15, 0.035 + R(k, 59) * 0.02);
   }
-  if (rc.chord === 'piano' && k % 4 === 2 && body && R(k, 50) < 0.6) ch.slice(1).forEach((n, i) => scVoice(E, 'piano', at + i * 0.02, root + n, 2, 0.03));
-  if (rc.chord === 'epiano' && k % 4 === 2 && body && R(k, 51) < 0.55) ch.slice(1).forEach((n, i) => scVoice(E, 'epiano', at + i * 0.015, root + n, 1.6, 0.025));
-  if (rc.arp && body) {   // the plucked notes running through the chord, in this film's own pattern
-    const pat = rc.arpPat, sub = rc.arpFast ? [0, 0.5] : [0];
-    for (const o of sub) { const j = (k * sub.length + sub.indexOf(o)) % 8; if (!pat[j] || (sect % 3 === 2 && R(k, 52 + o * 10) < 0.5)) continue; const tones = [...ch, ch[0] + 12, ch[1] + 12], i = (k * sub.length + (o ? 1 : 0)) % tones.length, n = tones[rc.arpDir > 0 ? i : tones.length - 1 - i]; scVoice(E, rc.arp, at + o * TOUR_STEP, root + 12 + n, 1.2, 0.05, (R(k, 53) - 0.5) * 0.5); }
+  if (s.chord === 'piano' && k % 4 === 2 && body && !last && R(k, 50) < 0.6) ch.slice(1).forEach((n, i) => scVoice(E, 'piano', at + i * 0.02, root + n, 2, 0.03));
+  if (s.chord === 'epiano' && k % 4 === 2 && body && !last && R(k, 51) < 0.55) ch.slice(1).forEach((n, i) => scVoice(E, 'epiano', at + i * 0.015, root + n, 1.6, 0.025));
+  if (s.arp && body && !last) {   // the plucked notes running through the chord, in this piece's own pattern
+    const pat = s.arpPat, sub = s.arpFast ? [0, 0.5] : [0];
+    for (const o of sub) { const j = (k * sub.length + sub.indexOf(o)) % 8; if (!pat[j] || (sect % 3 === 2 && R(k, 52 + o * 10) < 0.5)) continue; const tones = [...ch, ch[0] + 12, ch[1] + 12], i = (k * sub.length + (o ? 1 : 0)) % tones.length, n = tones[s.arpDir > 0 ? i : tones.length - 1 - i]; scVoice(E, s.arp, at + o * TOUR_STEP, root + n + 12, 1.2, 0.05 * (first ? 0.7 : 1) * (s.arpFast ? 0.85 : 1), (R(k, 53) - 0.5) * 0.5); }
   }
-  if (rc.mel && body && k % 2 === 0 && R(k, 54) < rc.melP) {   // a few notes of melody above
-    const sc = E.scale, deg = Math.floor(R(k, 55) * sc.length), oct = R(k, 56) < 0.3 ? 24 : 12, len = rc.mel === 'flute' ? 0.9 + R(k, 57) * 1.4 : 3;
-    scVoice(E, rc.mel, at, root + sc[deg] + oct, len, rc.mel === 'bell' ? 0.05 : 0.045, (R(k, 58) - 0.5) * 0.6);
+  if (s.mel && body && !last && !first && k % 2 === 0) {   // this piece's tune: phrase A, A, B, A, the second half of a repeat a step higher now and then
+    const ph = sect % 4 === 2 ? s.B : s.A, note = ph[(k / 2) % 16];
+    if (note) { const sc = SC_SCALES[s.mood], n = sc.length, d = Math.min(2 * n - 1, note.d + (lb % 4 >= 2 && sect % 2 === 1 ? 1 : 0)), m = root + 12 + sc[d % n] + 12 * Math.floor(d / n);
+      scVoice(E, s.mel, at, m, s.mel === 'flute' ? note.len : 3, s.mel === 'bell' ? 0.05 : s.mel === 'kalimba' ? 0.05 : 0.045, (R(k, 58) - 0.5) * 0.6); }
   }
   scoreAmbStep(E, k, at, t, end);
 }
@@ -5975,6 +6013,9 @@ function longPaint(g, W, H, R, F) {
    shrine on top. Places are added only after their films have been looked at. */
 const STONE_SITES = {
   'unesco-64': { r: 22000, form: 'pyramid', tint: ['#b9b09a', '#aaa28d', '#c2b8a1', '#a09884', '#b3a48a'] },   // Tikal and Uaxactún (Flores, 64 km, stays a town)
+  // Giza: the three pyramids and the queens' pyramids were grey boxes with windows, 139 m high (picture check 2026-11-30). On the plateau a
+  // building 24 m or higher is a true pyramid (smooth faces up to a point); the lower ones (the Sphinx, 20 m; mastabas, temples) are stone blocks. Giza town stays a town.
+  'unesco-86': { r: 1600, form: 'apex', apexMin: 24, tint: ['#c9b48c', '#bfa983', '#d0bc95', '#c4ae86'] },
 };
 function bldStone() { return (APP.place && STONE_SITES[APP.place.id]) || null; }
 
@@ -5983,6 +6024,7 @@ function bldStone() { return (APP.place && STONE_SITES[APP.place.id]) || null; }
 function stoneBuilding(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
   try {
     const h = y1 - y0; if (!(h > 0.5) || outer.length < 4) return false;
+    if (S.form === 'apex' && h >= (S.apexMin || 20)) return stoneApex(S, outer, cx, cz, y0, y1, seed, P, N, U, C);
     const tiers = [];
     if (S.form === 'pyramid' && h >= 10) {
       const n = Math.max(3, Math.min(6, Math.round(h / 9))), body = h * 0.78;
@@ -6004,6 +6046,27 @@ function stoneBuilding(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
     if (!lp.length || lp.length / 3 !== lu.length / 2 || lp.length !== lc.length) return false;
     for (let i = 0; i < lp.length; i++) { P.push(lp[i]); N.push(ln[i]); C.push(lc[i]); }
     for (let i = 0; i < lu.length; i++) U.push(lu[i]);
+    return true;
+  } catch { return false; }
+}
+
+/* a true pyramid: every edge of the footprint slopes up to one point above its centre (Giza) */
+function stoneApex(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
+  try {
+    const ring = outer.slice(0, -1); if (ring.length < 3) return false;
+    const col = new THREE.Color(S.tint[seed % S.tint.length]), lp = [], ln = [], lc = [];
+    for (let i = 0; i < ring.length; i++) {
+      let [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; if (Math.hypot(bx - ax, bz - az) < 0.05) continue;
+      const mx = (ax + bx) / 2 - cx, mz = (az + bz) / 2 - cz;                                   // outwards, from the centre to the edge
+      let ux = bx - ax, uy = 0, uz = bz - az, vx = cx - ax, vy = y1 - y0, vz = cz - az;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (nx * mx + nz * mz < 0) { [ax, az, bx, bz] = [bx, bz, ax, az]; nx = -nx; ny = -ny; nz = -nz; }   // wind the face so it looks outwards
+      const nl = Math.hypot(nx, ny, nz) || 1, k = 0.9 + 0.2 * ((i * 7 + seed) % 5) / 4;          // faces a touch different, as stone in sunlight
+      for (const [x, y, z] of [[ax, y0, az], [bx, y0, bz], [cx, y1, cz]]) { lp.push(x, y, z); ln.push(nx / nl, ny / nl, nz / nl); lc.push(col.r * k, col.g * k, col.b * k); }
+    }
+    if (!lp.length) return false;
+    for (let i = 0; i < lp.length; i++) { P.push(lp[i]); N.push(ln[i]); C.push(lc[i]); }
+    for (let i = 0; i < lp.length / 3; i++) U.push(ROOF_UV[0], ROOF_UV[1]);
     return true;
   } catch { return false; }
 }

@@ -329,7 +329,12 @@ def one_run(allj, todo, limit):
     except Exception: stut = set()
     try: qah = set(json.load(open(os.path.join(PKG, '_tools', 'qa_hold.json'), encoding='utf-8')))   # films taken off YouTube until they are fixed (2026-11-29): first of all
     except Exception: qah = set()
-    again.sort(key=lambda j: (j['name'] not in qah, not is_silent(j['name'], win), j['name'] not in stut, j['name'] not in bare, j['name'] not in src, j['name'] in old))
+    # the user, 2026-11-30 18:50: 「已能組成playlist優先；之前錄不好重錄的優先」 — films recorded badly before (taken down, or stuttering) first; among
+    # them the places that need the fewest films to have all of their films new (their playlist is complete first), one place after another
+    bad = qah | stut; left = {}
+    for j in again: left[j['place']] = left.get(j['place'], 0) + 1
+    again.sort(key=lambda j: (j['name'] not in bad, not is_silent(j['name'], win), left.get(j['place'], 0), str(j['place']), j['name'] not in qah, j['name'] not in stut,
+                              j['name'] not in bare, j['name'] not in src, j['name'] in old))
     run = ev[:limit] + again[:redo]
     for j in run:
         if j['name'] in old: set_aside_old(j['name'], since)
@@ -516,7 +521,8 @@ def remux(job):
         os.makedirs(d, exist_ok=True); old = os.path.join(d, name + '.mp4')
         if os.path.exists(old): old = os.path.join(d, name + time.strftime('.%H%M%S', time.localtime()) + '.mp4')
         os.replace(p, old); tmp = p + '.score.part.mp4'
-        r = subprocess.run([ff, '-v', 'error', '-y', '-i', old, '-i', m4a, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-t', f'{dur(old):.3f}', '-movflags', '+faststart', tmp])
+        r = subprocess.run([ff, '-v', 'error', '-y', '-i', old, '-i', m4a, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-t', f'{dur(old):.3f}',
+                            '-metadata', 'comment=', '-movflags', '+faststart', tmp])   # the new track has no narration yet: the copy must not keep the aero-voice tag of the one before
         if r.returncode or not os.path.exists(tmp) or os.path.getsize(tmp) < 0.5 * os.path.getsize(old):
             try: os.remove(tmp)
             except OSError: pass
