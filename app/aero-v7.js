@@ -2661,7 +2661,7 @@ const FPSWIN = { t: 0, n: 0 };
 let FRAME_ERR = 0;
 function frame(now) {
   if (!TOUR.studio?.clock) requestAnimationFrame(frame);   // the Studio paces frames itself (see tourStudioClock)
-  const dtr = Math.max(1e-3, (now - lastT) / 1000), dt = Math.min(0.05, dtr); lastT = now;
+  const fx = tourFixedDt(), dtr = fx || Math.max(1e-3, (now - lastT) / 1000), dt = fx || Math.min(0.05, dtr); lastT = now;
   APP.fps = lerp(APP.fps, 1 / dtr, 0.05);
   if (APP.state !== 'sim' || !APP.veh || !renderer) return;
   try { simFrame(dt, dtr); } catch (e) { APP.lastErr = String(e && e.stack || e); if (FRAME_ERR++ < 3) console.error('frame', e); }   // one bad frame must not stop the loop
@@ -3161,7 +3161,7 @@ function tourExit(silent) {
   if (!R.plan.route) try { history.replaceState(null, '', '#' + encodeURIComponent(APP.place.id) + '/' + APP.kind); } catch { }
   if (!silent && TOUR.studio) tourStudioNext();
 }
-function tourPlay(on) { const R = TOUR.run; if (!R || !R.ready) return; if (R.manual) { if (on) R.manual.play = true; tourGiveBack(R); return; } if (R.ended && on) { tourSeek(0); } R.playing = on; if (on) { AUDIO.start(); scoreSeek(R); try { speechSynthesis?.resume(); } catch { } } else { scoreMute(); try { speechSynthesis?.pause(); } catch { } } R.uiT = 0; tourBar(); }
+function tourPlay(on) { const R = TOUR.run; if (!R || !R.ready) return; if (R.manual) { if (on) R.manual.play = true; tourGiveBack(R); return; } if (R.ended && on) { tourSeek(0); } R.playing = on; if (on) { AUDIO.start(); if (!TOUR.rec?.fixed) scoreSeek(R); try { speechSynthesis?.resume(); } catch { } } else { scoreMute(); try { speechSynthesis?.pause(); } catch { } } R.uiT = 0; tourBar(); }
 function tourSeek(tt) { const R = TOUR.run; if (!R || R.rec && TOUR.rec) return; if (R.manual) tourGiveBack(R); R.join = null; R.t = clamp(tt, 0, R.plan.dur - 0.05); R.i = -1; R.ended = false; R.capK = ''; $('#tourEnd').hidden = true; try { speechSynthesis?.cancel(); } catch { } if (R.playing) scoreSeek(R); }
 /* ---------- take the controls during a film, and hand them back ----------
    W A S D, ↑ ↓ (and Q E, Page Up/Down), the touch sticks or the 🕹 button hand the drone to the viewer where the camera is, moving the
@@ -3254,7 +3254,7 @@ function tourFrame(dt, dtr) {
   if (n2) { const seg = s.dur / n2, j = Math.min(n2 - 1, Math.floor(since / seg)), a = since - j * seg; cap2 = list2[j]; k2 = i + ':' + j; ca2 = clamp(Math.min(a / 0.3, (seg - a - 0.15) / 0.3), 0, 1); if (!n && k2 !== R.cap2K && R.playing && a < 1.2) tourSpeak(cap2, lang2, seg); }   // nothing in the viewer's language for this view: the narrator reads the English line
   R.cap2K = k2; R.cap2 = cap2; R.cap2A = ca2;
   R.capK = k; R.cap = cap; R.capA = ca; R.titleA = clamp(Math.min((tt - 0.9) / 0.7, (7.2 - tt) / 0.7), 0, 1); R.credA = clamp(Math.min((tt - (plan.dur - 9)) / 0.8, (plan.dur - 0.5 - tt) / 0.8), 0, 1);
-  tourDom(R); if (APP.frameN % 6 === 3 || (R.t > 4.8 && R.t < 14.5)) tourTakeHint(R); if (plan.drama) dramaDom(R); if (R.playing) scoreTick(R);   // the take-over hint every frame while it may show, so it moves off a subtitle at once; the music (scoreTick) every frame while the film plays
+  tourDom(R); if (APP.frameN % 6 === 3 || (R.t > 4.8 && R.t < 14.5)) tourTakeHint(R); if (plan.drama) dramaDom(R); if (R.playing && !TOUR.rec?.fixed) scoreTick(R);   // the take-over hint every frame while it may show, so it moves off a subtitle at once; the music (scoreTick) every frame while the film plays
   if (!plan.route && !TOUR.studio && APP.frameN % 2 === 0) thudDom(R);
 }
 function tourApply(R, s, u, dt, cut) {
@@ -3417,15 +3417,20 @@ function tourPaint(R) {   // compose one frame of the recording on a 2D canvas
   g.shadowBlur = 0; text(t('tour.sim'), W * 0.012, H * 0.975, 0.78, `500 ${H * 0.019}px ${F}`, 'left'); text('Esri World Imagery · AWS Terrain Tiles · © OpenStreetMap', W * 0.988, H * 0.975, 0.78, `400 ${H * 0.017}px ${F}`, 'right');
   if (R.fade > 0.003) { g.globalAlpha = R.fade; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); } g.globalAlpha = 1;
 }
-function tourAfterRender() { const R = TOUR.run; if (R && TOUR.rec?.on) { if (!R.warm) tourPaint(R); else { const g = TOUR.rec.g; g.fillStyle = '#000'; g.fillRect(0, 0, TOUR.rec.w, TOUR.rec.h); } TOUR.rec.track?.requestFrame?.(); } }
-function tourRecMime() { const M = globalThis.MediaRecorder; if (!M) return ''; return ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => M.isTypeSupported(m)) || ''; }
+function tourAfterRender() { const R = TOUR.run, rec = TOUR.rec; if (R && rec?.on) { if (!R.warm) tourPaint(R); else { const g = rec.g; g.fillStyle = '#000'; g.fillRect(0, 0, rec.w, rec.h); } rec.track?.requestFrame?.(); if (rec.fixed) rec.frames++; } }
+/* Fixed-step recording (Studio, 2026-12-01): every drawn frame moves the film on by exactly 1/fps of a second, however long the computer took to
+   draw it, and that frame alone goes to the recorder (captureStream(0) + requestFrame). A slow computer then only makes the recording take
+   longer; studio.py gives the frames their even times (30 a second) and adds the film's music, rendered offline, afterwards. */
+function tourFixedDt() { const rec = TOUR.rec; return rec?.fixed && rec.on ? 1 / rec.fps : 0; }
+function tourRecMime(audio = true) { const M = globalThis.MediaRecorder; if (!M) return ''; return (audio ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(m => M.isTypeSupported(m)) || ''; }
 function tourRecStart(R, opts) {
-  const mime = tourRecMime(); if (!mime) { toast(t('tour.noRec')); R.rec = false; return; }
+  const fixed = !!opts.fixed && typeof CanvasCaptureMediaStreamTrack !== 'undefined', fps = opts.fps || 30;   // fixed-step: frames only on request, no live sound
+  const mime = tourRecMime(!fixed); if (!mime) { toast(t('tour.noRec')); R.rec = false; return; }
   const w = opts.w || 1280, h = opts.h || 720, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { alpha: false }); g.fillRect(0, 0, w, h);
-  const stream = cv.captureStream(opts.fps || 30), tracks = [...stream.getVideoTracks()]; let dest = null;
-  if (scoreInit()) { dest = SCORE.ctx.createMediaStreamDestination(); SCORE.out.connect(dest); tracks.push(...dest.stream.getAudioTracks()); }
+  const stream = cv.captureStream(fixed ? 0 : fps), tracks = [...stream.getVideoTracks()]; let dest = null;
+  if (!fixed && scoreInit()) { dest = SCORE.ctx.createMediaStreamDestination(); SCORE.out.connect(dest); tracks.push(...dest.stream.getAudioTracks()); }
   const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: opts.bps || 6_000_000, audioBitsPerSecond: 128_000 }), chunks = [];
-  const rec = TOUR.rec = { on: false, cv, g, w, h, mr, chunks, mime, dest, plan: R.plan, name: opts.name ? opts.name + (mime.startsWith('video/mp4') ? '.mp4' : '.webm') : tourFileName(R.plan, mime), keep: true, done: opts.done };
+  const rec = TOUR.rec = { on: false, cv, g, w, h, mr, chunks, mime, dest, fixed, fps, frames: 0, track: fixed ? tracks[0] : null, from: R.from, plan: R.plan, name: opts.name ? opts.name + (mime.startsWith('video/mp4') ? '.mp4' : '.webm') : tourFileName(R.plan, mime), keep: true, done: opts.done };
   mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
   mr.onstop = () => { const blob = new Blob(chunks, { type: mime.split(';')[0] }); try { if (dest) SCORE.out.disconnect(dest); } catch { } if (TOUR.rec === rec) TOUR.rec = null; if (rec.keep && blob.size > 50000) tourRecSave(rec, blob); else rec.done?.(null); tourBar(); };
   rec.wait = () => { rec.wait = null; rec.on = true; mr.start(1000); tourBar(); };   // the recorder starts with the first frame of the film
@@ -3434,7 +3439,7 @@ function tourRecStart(R, opts) {
 function tourRecStop(discard) { const rec = TOUR.rec; if (!rec) return; rec.keep = !discard; rec.on = false; try { if (rec.mr.state !== 'inactive') rec.mr.stop(); else { TOUR.rec = null; rec.done?.(null); } } catch { TOUR.rec = null; } }
 function tourFileName(plan, mime) { const safe = s => String(s).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60), a = tourCapLang(plan), b = tourCap2Lang(plan); return `${safe(plan.place.zh || plan.place.en)}_${safe(plan.id)}_${safe(tourTxt(plan.title))}_${(a === 'en' ? 'en' : a === 'zh' ? 'zh-Hant' : I18N.lang) + (b ? '+en' : '')}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`; }
 async function tourRecSave(rec, blob) {
-  if (TOUR.studio) { try { const r = await fetch('/studio/put?name=' + encodeURIComponent(rec.name), { method: 'POST', body: blob }); if (!r.ok) throw new Error(r.status); rec.done?.({ name: rec.name, bytes: blob.size }); } catch (e) { rec.done?.({ error: String(e) }); } return; }
+  if (TOUR.studio) { try { const q = rec.fixed ? `&fixed=1&frames=${rec.frames}&fps=${rec.fps}&dur=${(rec.plan.dur - (rec.from || 0)).toFixed(3)}` : '', r = await fetch('/studio/put?name=' + encodeURIComponent(rec.name) + q, { method: 'POST', body: blob }); if (!r.ok) throw new Error(r.status); rec.done?.({ name: rec.name, bytes: blob.size }); } catch (e) { rec.done?.({ error: String(e) }); } return; }
   const a = document.createElement('a'), url = URL.createObjectURL(blob); a.href = url; a.download = rec.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast(t('tour.saved', { name: rec.name }), 8000); rec.done?.({ name: rec.name, bytes: blob.size });
 }
 
@@ -3635,11 +3640,13 @@ function tourStudioClock() {
 const tourStudioPos = S => `${(S.opts.pos || 1) + Math.max(0, S.k)}/${S.opts.of || S.jobs.length}`;   // studio.py hands the page one film per window: count over the whole run
 async function tourStudioNext() {
   const S = TOUR.studio; if (!S) return; S.k++; const job = S.jobs[S.k];
-  if (!job) { await S.post('/studio/done', { all: true }); document.title = 'AERO Studio · done'; tourSay(''); toast('Studio: all tours recorded', 60000); return; }
+  if (!job) {   // the music of the film just recorded frame by frame (studio.py adds that job after the recording): in this same window
+    try { const more = ((await fetchJSON('/studio/jobs', { timeout: 15000 })).jobs || []).filter(j => j.fresh && !S.jobs.some(x => x.fresh && x.name === j.name)); if (more.length) { S.jobs.push(...more); S.k--; return tourStudioNext(); } } catch { }
+    await S.post('/studio/done', { all: true }); document.title = 'AERO Studio · done'; tourSay(''); toast('Studio: all tours recorded', 60000); return; }
   try {
     await S.post('/studio/log', { level: 'info', msg: `start ${tourStudioPos(S)} ${job.place} ${job.tour} ${job.lang}` });
     if (job.lang && job.lang !== I18N.lang) await setLang(job.lang); TOUR.cc = 'auto'; TOUR.voice = false;
-    const ropts = { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } };
+    const ropts = { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, fixed: !!S.opts.fixed && !job.rescore, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } };
     if (job.rescore && !job.route) {   // only the music (92_score.js): no 3D scene is loaded — loading it made each film take 6–11 minutes (night of 2026-11-30)
       if (!PLACE_BY_ID.get(job.place) && job.place.startsWith('wd-')) await loadCatalogueX();
       const p = PLACE_BY_ID.get(job.place); if (!p) throw new Error('unknown place ' + job.place);
@@ -3654,7 +3661,7 @@ async function tourStudioNext() {
       const set = await fetchJSON('data/tours_long/' + job.long, { timeout: 30000 }), tour = set.tours.find(x => x.id === job.tour) || set.tours[0];
       await longPhotosReady(set); await startTour(p, { set, tour }, ropts); if (!TOUR.on) throw new Error('long tour did not start'); return;
     }
-    await startTour(p, job.tour, { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } });
+    await startTour(p, job.tour, { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, fixed: !!S.opts.fixed && !job.rescore, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } });
     if (!TOUR.on) throw new Error('tour did not start');
   } catch (e) { await S.post('/studio/done', { job, result: { error: String(e.message || e) } }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); }
 }

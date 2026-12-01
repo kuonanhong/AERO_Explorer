@@ -24,10 +24,15 @@ STATE = {'jobs': [], 'opts': {}, 'done': threading.Event(), 'results': [], 'last
 GATE = (12, 0.8)   # a recording is made again once when it has this many seconds below 20 frames a second, or a jump this long (seconds) (the user, 2026-11-29)
 
 
+def jkey(j):
+    """a job's key: the film's name, or the name and '#music' for the job that adds the music to a fixed-step recording"""
+    return j['name'] + ('#music' if j.get('fresh') else '')
+
+
 def next_jobs():
     """The films the page should record now. Normally one: every film gets a browser window of its own, so a graphics failure in one
     film (a lost WebGL context, which Chrome does not give back to that window) cannot freeze the films after it (--same-window: all)."""
-    left = [j for j in STATE['jobs'] if j['name'] not in STATE['attempted'] and j['name'] not in STATE['skip']]
+    left = [j for j in STATE['jobs'] if jkey(j) not in STATE['attempted'] and j['name'] not in STATE['skip']]
     return left if STATE['opts'].get('same_window') else left[:1]
 HANG = int(os.environ.get('AERO_STUDIO_HANG') or 300)   # seconds of silence from the page before the browser is restarted
 
@@ -54,7 +59,7 @@ class Handler(SimpleHTTPRequestHandler):
         b = json.dumps(obj, ensure_ascii=False).encode('utf-8'); self.send_response(code); self.send_header('Content-Type', 'application/json; charset=utf-8'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
-        if path == '/studio/jobs': return self._json({'jobs': next_jobs(), 'pos': len(STATE['attempted'] & {j['name'] for j in STATE['jobs']}) + 1, 'of': len(STATE['jobs']), **STATE['opts']})
+        if path == '/studio/jobs': return self._json({'jobs': next_jobs(), 'pos': len(STATE['attempted'] & {jkey(j) for j in STATE['jobs']}) + 1, 'of': len(STATE['jobs']), **STATE['opts']})
         if path == '/studio/status': return self._json({'results': STATE['results'], 'jobs': len(STATE['jobs'])})
         rng = self.headers.get('Range'); fs = self.translate_path(self.path)
         if rng and os.path.isfile(fs):                       # byte ranges, so recorded videos can be scrubbed when played from this server
@@ -89,6 +94,16 @@ class Handler(SimpleHTTPRequestHandler):
             if left: return self._json({'ok': False, 'error': 'incomplete upload'}, 400)
             os.replace(tmp, os.path.join(D, name))
             if score: return self._json({'ok': True, 'name': name, 'bytes': n})
+            q = urllib.parse.parse_qs(u.query); fixed = q.get('fixed', [''])[0] == '1'
+            if fixed:                             # a fixed-step recording: its frames get even times; a frame lost on the way would be a jump
+                fps = int(q.get('fps', ['30'])[0] or 30); want = int(float(q.get('frames', ['0'])[0] or 0)); got = None
+                try: got = retime(os.path.join(OUT, name), fps)
+                except Exception as e: say(f'  ！{name}: the frames could not be given even times ({e}); the recording is checked as it is')
+                if got is not None and want and got < want - max(3, want * 0.005):
+                    base = os.path.splitext(name)[0]; first = base not in STATE['stuttered']; STATE['stuttered'].add(base)
+                    set_aside(os.path.join(OUT, name), f'{want - got} of its {want} frames were lost while saving (the picture would jump)')
+                    if first: STATE.setdefault('retry', []).append(base)
+                    return self._json({'ok': False, 'error': f'{want - got} of {want} frames lost; it will be recorded again'}, 500)
             bad = picture_stops(os.path.join(OUT, name))
             if bad:                               # checked at once: a film whose picture stopped early is set aside and recorded again at the end
                 set_aside(os.path.join(OUT, name), f'the picture stops at {bad[0]:.0f} s of {bad[1]:.0f} s' if bad[2] == 'stops' else 'the picture is frozen (the 3D view stopped updating)'); STATE.setdefault('retry', []).append(os.path.splitext(name)[0])
@@ -102,7 +117,8 @@ class Handler(SimpleHTTPRequestHandler):
                 try: k = json.load(open(os.path.join(OUT, 'stutter.json'), encoding='utf-8'))
                 except Exception: k = {}
                 k[base] = dict(k.get(base) or {}, low20=st[0], gap=st[1], avg=st[2], mtime=os.path.getmtime(os.path.join(OUT, name)), at=time.strftime('%Y-%m-%d %H:%M'), by='second try'); json.dump(k, open(os.path.join(OUT, 'stutter.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-            return self._json({'ok': True, 'name': name, 'bytes': n})
+            if fixed: mark_music(name, True)      # no sound yet: its music is added next (a music job), and until then the film is not narrated or uploaded
+            return self._json({'ok': True, 'name': name, 'bytes': n, 'music': fixed})
         body = self.rfile.read(n) if n else b'{}'
         try: data = json.loads(body.decode('utf-8') or '{}')
         except ValueError: data = {}
@@ -115,12 +131,22 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == '/studio/done':
             if data.get('all'): STATE['done'].set(); return self._json({'ok': True})
             job, res = data.get('job') or {}, data.get('result') or {}; STATE['results'].append({'job': job, 'result': res})
-            if job.get('name'): STATE['attempted'].add(job['name'])
-            if res.get('rescored') and not res.get('error'):
+            if job.get('name'): STATE['attempted'].add(jkey(job))
+            if job.get('fresh'):                  # the music of a fixed-step recording: rendered offline by the page, put into the recording here
+                if res.get('rescored') and not res.get('error'):
+                    try: add_music(job); say(f"  ✓ {job['name']}: music added ({res.get('scene')}, {res.get('mood')})")
+                    except Exception as e: res['error'] = f'music not added: {e}'
+                else: res['error'] = res.get('error') or 'no music made'
+                if res.get('error'): say(f"  ✗ {job['name']}: {res['error']} — the film waits (tours_out/need_music.json) and gets its music in the next run")
+            elif res.get('rescored') and not res.get('error'):
                 try: remux(job); say(f"  ✓ {job['name']}: new music ({res.get('scene')}, {res.get('mood')})  ({sum(1 for r in STATE['results'] if r['result'].get('rescored'))}/{STATE['total']})")
                 except Exception as e: res['error'] = f'new music not put in: {e}'; say(f"  ✗ {job['name']}: {res['error']}")
             elif res.get('error') or not res.get('name'): say(f"  ✗ {job.get('name')}: {res.get('error') or 'nothing recorded'}")
-            else: say(f"  ✓ {res['name']}  {res.get('bytes', 0) / 1e6:.0f} MB   ({sum(1 for r in STATE['results'] if r['result'].get('name') and not r['result'].get('error'))}/{STATE['total']})")
+            else:
+                say(f"  ✓ {res['name']}  {res.get('bytes', 0) / 1e6:.0f} MB   ({sum(1 for r in STATE['results'] if r['result'].get('name') and not r['result'].get('error') and not r['result'].get('rescored') and not r['job'].get('fresh'))}/{STATE['total']})")
+                if job.get('name') in need_music():   # a fixed-step recording: its music next, before the next film
+                    i = next((k for k, j in enumerate(STATE['jobs']) if j['name'] == job['name'] and not j.get('fresh')), -1)
+                    STATE['jobs'].insert(i + 1 if i >= 0 else 0, dict(job, rescore=True, fresh=True))
             json.dump(STATE['results'], open(os.path.join(OUT, 'studio-status.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
             return self._json({'ok': True})
         return self._json({'ok': False}, 404)
@@ -203,6 +229,11 @@ REC_UNTIL = float(os.environ.get('AERO_REC_UNTIL') or 0)      # night repair win
 # seconds without keyboard or mouse, and a film is stopped (and recorded again later) when someone starts using the computer — a busy
 # computer cannot draw 30 frames a second, so the picture stutters (every film recorded in the morning of 2026-11-30 did). 0 = off.
 REC_IDLE = float(os.environ.get('AERO_REC_IDLE') or 0)
+# fixed-step recording (2026-12-01): every frame the page draws is exactly 1/fps s of the film, however long the computer took to draw it, so a
+# heavy scene makes the recording take longer instead of making the picture stutter (the night of 2026-11-30: all 50 films of the heavy places
+# stuttered at 21-26 frames a second). The frames are given even times here (retime) and the film's music, rendered offline, is added right
+# after it (a music job, tours_out/need_music.json until it is in). 0 = record in real time with live music, as before.
+FIXED = os.environ.get('AERO_REC_FIXED', '1') != '0'
 
 
 def hid_idle():
@@ -473,6 +504,93 @@ def rescore_list(allj):
     return todo
 
 
+FF = shutil.which('ffmpeg') or next((x for x in ('/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg') if os.path.exists(x)), None)
+
+
+def packets(p):
+    """the times (s) of the video packets of a file, in order"""
+    r = subprocess.run([PROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', p], capture_output=True, text=True, timeout=300)
+    ts = []
+    for x in r.stdout.split():
+        try: ts.append(float(x.strip(',')))
+        except ValueError: pass
+    return sorted(ts)
+
+
+def retime(p, fps=30):
+    """a fixed-step recording: frame n of the film is n/fps s into it, but the recorder stamped each frame with the time it was drawn. The
+    frames are given their film times (copied, not encoded again; encoded again only for a stream with reordered frames). The number of
+    frames in the file."""
+    if not FF or not PROBE: raise RuntimeError('ffmpeg not found')
+    info = json.loads(subprocess.run([PROBE, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,has_b_frames', '-of', 'json', p], capture_output=True, text=True, timeout=60).stdout or '{}')
+    st = (info.get('streams') or [{}])[0]; codec = st.get('codec_name') or ''; n = len(packets(p))
+    if n < 2: raise RuntimeError('no frames')
+    mp4 = p.lower().endswith('.mp4'); tmp = p + '.even' + ('.mp4' if mp4 else '.webm'); box = ['-video_track_timescale', str(fps * 1000), '-movflags', '+faststart'] if mp4 else []
+    tries = []
+    if int(st.get('has_b_frames') or 0): tries.append([FF, '-v', 'error', '-y', '-i', p, '-map', '0:v:0', '-vf', f'setpts=N/({fps}*TB)', '-r', str(fps)] + (['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p'] if mp4 else ['-c:v', 'libvpx-vp9', '-b:v', '6M']) + box + [tmp])
+    else:
+        tries.append([FF, '-v', 'error', '-y', '-i', p, '-map', '0:v:0', '-c', 'copy', '-bsf:v', f'setts=ts=N/({fps}*TB)'] + box + [tmp])     # FFmpeg 4.4 and later
+        if codec == 'h264' and mp4: tries.append('annexb')                                                                                  # older FFmpeg
+    for cmd in tries:
+        if cmd == 'annexb':
+            es = p + '.even.h264'
+            ok = subprocess.run([FF, '-v', 'error', '-y', '-i', p, '-map', '0:v:0', '-c', 'copy', '-bsf:v', 'h264_mp4toannexb', '-f', 'h264', es]).returncode == 0 and \
+                 subprocess.run([FF, '-v', 'error', '-y', '-fflags', '+genpts', '-framerate', str(fps), '-i', es, '-c', 'copy'] + box + [tmp]).returncode == 0
+            try: os.remove(es)
+            except OSError: pass
+        else: ok = subprocess.run(cmd, capture_output=True, text=True, timeout=1800).returncode == 0
+        if not ok or not os.path.exists(tmp): continue
+        ts = packets(tmp); d = [b - a for a, b in zip(ts, ts[1:])]
+        if len(ts) == n and d and max(d) < 1.5 / fps and min(d) > 0.5 / fps:
+            os.replace(tmp, p); return n
+    try: os.remove(tmp)
+    except OSError: pass
+    raise RuntimeError('ffmpeg could not set the frame times')
+
+
+def need_music():
+    """fixed-step recordings still without their music (tours_out/need_music.json): {film name: {"file", "mtime", "at"}}; an entry whose
+    recording has gone or changed since is dropped"""
+    try: d = json.load(open(os.path.join(OUT, 'need_music.json'), encoding='utf-8'))
+    except Exception: return {}
+    return {k: v for k, v in d.items() if os.path.exists(os.path.join(OUT, v.get('file', ''))) and abs(os.path.getmtime(os.path.join(OUT, v['file'])) - v.get('mtime', 0)) < 2}
+
+
+def mark_music(file, waiting):
+    d = need_music(); base = os.path.splitext(os.path.basename(file))[0]
+    if waiting: d[base] = {'file': os.path.basename(file), 'mtime': os.path.getmtime(os.path.join(OUT, os.path.basename(file))), 'at': time.strftime('%Y-%m-%d %H:%M')}
+    else: d.pop(base, None)
+    t = os.path.join(OUT, 'need_music.json.tmp'); json.dump(d, open(t, 'w', encoding='utf-8'), ensure_ascii=False, indent=1); os.replace(t, os.path.join(OUT, 'need_music.json'))
+
+
+def add_music(job):
+    """the music of a fixed-step recording (it was recorded without sound): the pieces the page rendered offline, joined, put into the
+    recording (the picture is copied, not encoded again)"""
+    if not FF or not PROBE: raise RuntimeError('ffmpeg not found')
+    name = job['name']; e = need_music().get(name)
+    if not e: raise RuntimeError('the recording is not waiting for music (tours_out/need_music.json)')
+    sd, wd = os.path.join(OUT, '_score'), os.path.join(WORK, 'score'); meta = json.load(open(os.path.join(sd, name + '.score.json'), encoding='utf-8'))
+    parts = [os.path.join(wd, f'{name}.score{k:03d}.wav') for k in range(meta['pieces'])]
+    if not all(os.path.exists(x) for x in parts): raise RuntimeError('pieces of the music missing')
+    wav = os.path.join(wd, name + '.score.wav'); join_wavs(parts, wav, meta.get('overlap', 0.2))
+    raw = os.path.join(OUT, e['file']); mp4 = raw.lower().endswith('.mp4')
+    dur = lambda x: float(subprocess.run([PROBE, '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', x], capture_output=True, text=True).stdout.strip() or 0)
+    V = dur(raw); D = float(meta.get('dur') or V)
+    af = f'atrim=start={D - V:.3f},asetpts=PTS-STARTPTS' if V and V < 0.97 * D else 'anull'   # a test recording of the end of a film (--from): the end of its music
+    snd = os.path.join(sd, name + ('.m4a' if mp4 else '.opus.webm'))
+    if subprocess.run([FF, '-v', 'error', '-y', '-i', wav, '-af', af] + (['-c:a', 'aac', '-b:a', '160k'] if mp4 else ['-c:a', 'libopus', '-b:a', '160k']) + [snd]).returncode: raise RuntimeError('the music could not be encoded')
+    for x in parts + [wav]:
+        try: os.remove(x)
+        except OSError: pass
+    tmp = raw + '.music' + ('.mp4' if mp4 else '.webm')
+    r = subprocess.run([FF, '-v', 'error', '-y', '-i', raw, '-i', snd, '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', '-t', f'{V:.3f}', '-metadata', 'comment='] + (['-movflags', '+faststart'] if mp4 else []) + [tmp])
+    if r.returncode or not os.path.exists(tmp) or os.path.getsize(tmp) < 0.9 * os.path.getsize(raw):
+        try: os.remove(tmp)
+        except OSError: pass
+        raise RuntimeError('the music could not be put into the recording')
+    os.replace(tmp, raw); mark_music(e['file'], False)
+
+
 def join_wavs(parts, dst, overlap):
     """join the pieces of a score, cross-fading the `overlap` seconds by which each piece runs into the next"""
     import wave, array
@@ -633,6 +751,9 @@ def main():
             sys.exit(f'✗ no long edition matches "{args.long}" (data/tours_long/index.json)')
     else: allj = [] if args.serve else make_jobs(args)
     RS = rescore_list(allj) if args.rescore else None       # the films that get their new music (92_score.js), without recording the picture again
+    if args.rescore:                                        # fixed-step recordings whose music was not added in their own run: first
+        nm = need_music(); pend = [dict(j, rescore=True, fresh=True) for j in allj if j['name'] in nm]
+        if pend: say(f'{len(pend)} recording(s) still without their music (tours_out/need_music.json): their music first'); RS = pend + [j for j in RS if j['name'] not in nm]
     if args.rescore and not RS: say('no film is waiting for its new music' + (' (long editions)' if args.long else '')); return
     if args.silent and RS is None:                                           # films recorded without sound: set aside (nothing deleted) and record again
         win = silent_window(); since, _ = look()
@@ -665,7 +786,7 @@ def main():
         say(f'{len(allj)} tour(s), {len(todo)} to record (about {len(todo) * 6.5 / 60:.1f} h)');
         if not args.list and allj and not args.long: finish(args, allj)
         return
-    STATE['jobs'] = todo; STATE['all_jobs'] = list(todo); STATE['total'] = len(todo); STATE['opts'] = {'w': w, 'h': h, 'bps': int(args.mbps * 1e6), 'fps': args.fps, 'quality': args.quality, 'from': args.start, 'prewarm': not args.no_prewarm, 'same_window': bool(args.same_window)}
+    STATE['jobs'] = todo; STATE['all_jobs'] = list(todo); STATE['total'] = len(todo); STATE['opts'] = {'w': w, 'h': h, 'bps': int(args.mbps * 1e6), 'fps': args.fps, 'quality': args.quality, 'from': args.start, 'prewarm': not args.no_prewarm, 'same_window': bool(args.same_window), 'fixed': FIXED}
     try: srv = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     except OSError as e: sys.exit(f'✗ port {args.port} is busy ({e}); try --port 8778')
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -677,13 +798,15 @@ def main():
         except KeyboardInterrupt: return
     hours = sum((j.get('dur') or 300) * 1.3 + 90 for j in todo) / 3600 if RS is None else len(todo) * 1.2 / 60
     if RS is not None: say(f'AERO Studio: {len(todo)} film(s) get their new music (the picture is not recorded again) — about {hours:.1f} hours')
-    else: say(f'AERO Studio: {len(todo)} tour(s) to record, {w}x{h} at {args.mbps:g} Mbit/s — about {hours:.1f} hours. Output: {OUT}')
+    else:
+        say(f'AERO Studio: {len(todo)} tour(s) to record, {w}x{h} at {args.mbps:g} Mbit/s — about {hours:.1f} hours. Output: {OUT}')
+        if FIXED: say(f'Frame by frame: every frame is 1/{args.fps} s of the film however long it takes to draw (a heavy scene takes longer to record, it does not stutter); each film gets its music right after it.')
     if len(todo) < left: say(f'(--limit {args.limit}: {left - len(todo)} more tour(s) are left for the next run)')
     url += '?studio=1&lang='; chrome = args.chrome or find_chrome(); proc = None
     if not chrome or args.no_browser: STATE['opts']['same_window'] = True     # a window opened by hand records the whole list
     prof = os.path.join(WORK, 'chrome-profile')
-    def launch(lang):
-        if RS is None:
+    def launch(lang, music=False):
+        if RS is None and not music:
             wait_quiet()                                       # no recording while subtitles are burnt in or videos go up
             if not wait_idle(): return None                    # nobody at the keyboard (AERO_REC_IDLE), or the recording window has ended
             STATE['phase'] = None; STATE['touch'] = 0; STATE['last'] = time.time()     # the page's silence is counted from here, not from before the wait
@@ -708,7 +831,7 @@ def main():
         if REC_IDLE and RS is None:
             i = hid_idle(); say(f'Recording only while the computer is not in use: a film starts after {REC_IDLE / 60:.0f} minutes without keyboard or mouse (now: ' + ('cannot be read; recording as before' if i is None else f'{i / 60:.0f} min') + ')' + (f'; no new film after {time.strftime("%H:%M", time.localtime(REC_UNTIL))}' if REC_UNTIL else ''))
         say('Opening', os.path.basename(chrome), '— keep that window open and visible; do not minimise it.')
-        proc = launch(todo[0]['lang'])
+        proc = launch(todo[0]['lang'], todo[0].get('fresh'))
         say('A line of progress appears here every 15 seconds. The first video is ready after about 7 minutes.')
     else: say(f'Chrome was not found. Open this address in Chrome or Edge and click once inside the page:\n  {url}{urllib.parse.quote(todo[0]["lang"])}')
     tries = {}
@@ -718,31 +841,31 @@ def main():
               if proc is None and chrome and not args.no_browser:     # launch() found the recording window over while it waited for the computer to be free
                   say(f'No new recording after {time.strftime("%H:%M", time.localtime(REC_UNTIL))}: the computer was in use until then' if REC_UNTIL and time.time() > REC_UNTIL else 'No recording.'); STATE['stopped'] = True; break
               if proc and proc.poll() is not None: say('The browser window was closed; stopping.'); STATE['stopped'] = True; break
-              if proc and REC_IDLE and RS is None and STATE.get('phase') != 'save':      # someone is using the computer: this film would stutter
+              if proc and REC_IDLE and RS is None and STATE.get('phase') != 'save' and next_jobs() and not next_jobs()[0].get('fresh'):      # someone is using the computer: this film is stopped (not a music job)
                   i = hid_idle(); STATE['touch'] = STATE.get('touch', 0) + 1 if i is not None and i < 6 else STATE.get('touch', 0)
                   if STATE['touch'] >= 3:
                       say(f'  {time.strftime("%H:%M")} someone is using the computer: this film is stopped (its picture would stutter) and recorded again after {REC_IDLE / 60:.0f} minutes without keyboard or mouse')
-                      close(proc); proc = launch(next_jobs()[0]['lang']) if next_jobs() else None; STATE['last'] = time.time(); continue
+                      close(proc); proc = launch(next_jobs()[0]['lang'], next_jobs()[0].get('fresh')) if next_jobs() else None; STATE['last'] = time.time(); continue
               if STATE['lost'] and proc:          # graphics lost in the page: the same film again, in a fresh window (twice at most)
                   n = STATE['lost']; STATE['lost'] = None; tries[n] = tries.get(n, 0) + 1
                   if tries[n] >= 2: STATE['skip'].add(n); STATE['attempted'].add(n); say(f'  ✗ {n}: the graphics were lost twice on this film; it is left for the next run')
                   if not next_jobs(): break
-                  close(proc); STATE['last'] = time.time(); proc = launch(next_jobs()[0]['lang']); continue
+                  close(proc); STATE['last'] = time.time(); proc = launch(next_jobs()[0]['lang'], next_jobs()[0].get('fresh')); continue
               quiet = time.time() - STATE['last']
               if proc and quiet > HANG:   # the page reports every 15 s: this long a silence means it has stopped (crashed tab, stuck graphics); start the browser again
-                  left = [j for j in STATE['jobs'] if not recorded(j['name']) and j['name'] not in STATE['skip']]
+                  nm = need_music(); left = [j for j in STATE['jobs'] if (j['name'] in nm and jkey(j) not in STATE['attempted']) if j.get('fresh')] + [j for j in STATE['jobs'] if not j.get('fresh') and not recorded(j['name']) and j['name'] not in STATE['skip']]
                   if left:
                       n = left[0]['name']; tries[n] = tries.get(n, 0) + 1
                       if tries[n] >= 2: STATE['skip'].add(n); say(f'  ✗ {n}: the page stopped twice on this film; it is left for the next run'); left = left[1:]
                   if not left: break
                   say(f'The page has said nothing for {quiet / 60:.0f} minutes; restarting the browser and going on with {left[0]["name"]}')
-                  close(proc); STATE['jobs'] = left; STATE['attempted'] -= {j['name'] for j in left}; STATE['last'] = time.time(); proc = launch(left[0]['lang']); continue
+                  close(proc); STATE['jobs'] = left; STATE['attempted'] -= {jkey(j) for j in left}; STATE['last'] = time.time(); proc = launch(left[0]['lang'], left[0].get('fresh')); continue
               if quiet > 600: say('No sign of life from the page for 10 minutes; stopping. Run the same command again to continue.'); STATE['stopped'] = True; break
-        if REC_UNTIL and time.time() > REC_UNTIL and next_jobs():     # the night repair window: what is left waits for the next night
+        if REC_UNTIL and time.time() > REC_UNTIL and next_jobs() and not next_jobs()[0].get('fresh'):     # the night repair window: what is left waits for the next night (a film's music is still added)
             say(f'No new recording after {time.strftime("%H:%M", time.localtime(REC_UNTIL))} (night repair window): {len(next_jobs())} film(s) left for the next night'); break
         # one film per window: the page has finished its film; the next one starts in a fresh window
         if proc and not STATE.get('stopped') and next_jobs() and not STATE['opts'].get('same_window'):
-            STATE['done'].clear(); close(proc); STATE['last'] = time.time(); proc = launch(next_jobs()[0]['lang']); continue
+            STATE['done'].clear(); close(proc); STATE['last'] = time.time(); proc = launch(next_jobs()[0]['lang'], next_jobs()[0].get('fresh')); continue
         # films whose picture stopped early were set aside: record them once more, in a fresh browser window
         again = [j for j in STATE.get('all_jobs', []) if j['name'] in set(STATE.get('retry', []))] if not STATE.get('retried') and not (REC_UNTIL and time.time() > REC_UNTIL) else []
         if not again or not proc or STATE.get('stopped'): break
