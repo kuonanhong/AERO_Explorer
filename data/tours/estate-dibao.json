@@ -1,0 +1,1021 @@
+{
+ "place": "estate-dibao",
+ "num": 114,
+ "row": [
+  "estate-dibao",
+  25.03911,
+  121.53663,
+  "臺北仁愛帝寶",
+  "Hongsheng Dibao, Taipei",
+  "TW",
+  "臺北市 大安區",
+  "building",
+  "宏盛帝寶位於臺北市大安區仁愛路與建國南路口，宏盛建設興建，2005 年完工；六棟大樓 A 到 F 以金字塔形排列，最高的 C、D 棟 28 層、約 100 公尺，共規劃 168 戶。",
+  "https://zh.wikipedia.org/wiki/宏盛帝寶",
+  0,
+  "台北仁爱帝宝",
+  ""
+ ],
+ "name": {
+  "zh-Hant": "臺北仁愛帝寶",
+  "en": "Hongsheng Dibao, Taipei",
+  "zh-Hans": "台北仁爱帝宝"
+ },
+ "center": [
+  25.03911,
+  121.53663
+ ],
+ "airspace": {
+  "zh": "台北市區多屬禁限航區（含松山機場周邊），飛行前請以民航局系統查詢；本片為電腦擬真畫面，非實地空拍。",
+  "en": "Much of central Taipei is restricted airspace (Songshan Airport and more). This film is simulated, not real drone footage.",
+  "src": "https://drone.caa.gov.tw/"
+ },
+ "pois": {
+  "palace": {
+   "zh": "宏盛帝寶",
+   "en": "Hongsheng Dibao (The Palace)",
+   "lat": 25.03911,
+   "lon": 121.53663,
+   "note": "six towers A-F, 2005",
+   "src": "https://zh.wikipedia.org/wiki/宏盛帝寶",
+   "h": 100
+  },
+  "cd": {
+   "lat": 25.039487,
+   "lon": 121.53668,
+   "zh": "C、D 棟（28 層）",
+   "en": "Towers C and D (28 floors)",
+   "note": "99.95 m",
+   "src": "https://www.openstreetmap.org/way/289964290",
+   "h": 100
+  },
+  "court": {
+   "lat": 25.038975,
+   "lon": 121.53666,
+   "zh": "中庭",
+   "en": "Central courtyard",
+   "note": "between the six towers",
+   "src": "https://zh.wikipedia.org/wiki/宏盛帝寶"
+  },
+  "renai": {
+   "lat": 25.038257,
+   "lon": 121.53663,
+   "zh": "仁愛路林蔭大道",
+   "en": "Ren'ai Road boulevard",
+   "note": "in front of the site",
+   "src": "https://zh.wikipedia.org/wiki/宏盛帝寶"
+  },
+  "jianguo": {
+   "lat": 25.0392,
+   "lon": 121.538266,
+   "zh": "建國南路高架道路",
+   "en": "Jianguo South Road viaduct",
+   "note": "east of the site",
+   "src": "https://www.openstreetmap.org/"
+  },
+  "shw": {
+   "lat": 25.039963,
+   "lon": 121.53668,
+   "zh": "冬至的影子",
+   "en": "Winter-solstice shadow",
+   "note": "north side at noon on 21 December",
+   "src": "https://zh.wikipedia.org/wiki/宏盛帝寶"
+  },
+  "shs": {
+   "zh": "夏至的影子",
+   "en": "Summer-solstice shadow",
+   "lat": 25.03911,
+   "lon": 121.53663,
+   "note": "at noon on 21 June",
+   "src": "https://zh.wikipedia.org/wiki/宏盛帝寶"
+  },
+  "flat": {
+   "lat": 25.039415,
+   "lon": 121.536471,
+   "zh": "示意樣品屋（虛構）",
+   "en": "Mock-up flat (fictional)",
+   "note": "about 80 m up, facing south",
+   "src": "https://zh.wikipedia.org/wiki/宏盛帝寶",
+   "agl": 80.0
+  },
+  "daan": {
+   "lat": 25.035337,
+   "lon": 121.535143,
+   "zh": "大安森林公園方向",
+   "en": "Toward Daan Forest Park",
+   "note": "south-west",
+   "src": "https://www.openstreetmap.org/"
+  }
+ },
+ "photos": [],
+ "tours": [
+  {
+   "id": "estate",
+   "theme": "estate",
+   "title": {
+    "zh-Hant": "臺北：仁愛帝寶",
+    "en": "Taipei: Hongsheng Dibao"
+   },
+   "tagline": {
+    "zh-Hant": "六棟大樓排成金字塔，圍著中庭；冬至的影子向北約 113 公尺",
+    "en": "Six towers stepped like a pyramid around a courtyard; the winter-solstice shadow reaches 113 m north"
+   },
+   "time": "2026-12-21 07:10",
+   "weather": "clear",
+   "season": "winter",
+   "shots": [
+    {
+     "dur": 28,
+     "move": "reveal",
+     "at": "palace",
+     "weather": "few",
+     "alt": 220,
+     "dist0": 1600,
+     "dist": 600,
+     "from": 200,
+     "pitch": -6,
+     "zh": [
+      "臺北市大安區，仁愛路與建國南路交會的街角：",
+      "宏盛帝寶，也常被稱為仁愛帝寶。"
+     ],
+     "en": [
+      "At the corner of Ren'ai Road and Jianguo South Road in Taipei's Da'an District:",
+      "Hongsheng Dibao, often called Ren'ai Dibao."
+     ],
+     "time": "2026-12-21 07:10",
+     "time1": "07:16",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      }
+     }
+    },
+    {
+     "dur": 26,
+     "move": "orbit",
+     "at": "palace",
+     "weather": "few",
+     "alt": 150,
+     "dist": 320,
+     "from": 200,
+     "arc": 70,
+     "pitch": -10,
+     "zh": [
+      "由宏泰集團的宏盛建設興建，",
+      "2001 年動工，2005 年年底完工。"
+     ],
+     "en": [
+      "It was built by Hongsheng Construction of the Hung Tai group,",
+      "started in 2001 and finished at the end of 2005."
+     ],
+     "time": "2026-12-21 07:18",
+     "time1": "07:23",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      }
+     }
+    },
+    {
+     "dur": 26,
+     "move": "orbit",
+     "at": "court",
+     "weather": "few",
+     "alt": 260,
+     "dist": 260,
+     "from": 180,
+     "arc": 60,
+     "pitch": -40,
+     "zh": [
+      "基地約 5,642 坪，六棟大樓編號 A 到 F，",
+      "以金字塔形排列，圍著中庭。"
+     ],
+     "en": [
+      "The site covers about 18,650 m², with six towers lettered A to F",
+      "stepped up like a pyramid around a central courtyard."
+     ],
+     "time": "2026-12-21 07:26",
+     "time1": "07:31",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      }
+     }
+    },
+    {
+     "dur": 26,
+     "move": "rise",
+     "at": "cd",
+     "weather": "few",
+     "alt": 110,
+     "alt0": 20,
+     "dist": 170,
+     "from": 170,
+     "pitch": 4,
+     "zh": [
+      "最高的 C、D 棟 28 層、約 100 公尺；",
+      "B、E 棟 23 層，前排的 A、F 棟 18 層。"
+     ],
+     "en": [
+      "The tallest, C and D, have 28 floors and stand about 100 m;",
+      "B and E have 23, and A and F at the front have 18."
+     ],
+     "time": "2026-12-21 07:33",
+     "time1": "07:38",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      }
+     }
+    },
+    {
+     "dur": 24,
+     "move": "track",
+     "at": "palace",
+     "weather": "few",
+     "alt": 70,
+     "dist": 150,
+     "from": 220,
+     "arc": 60,
+     "pitch": 0,
+     "zh": [
+      "幾乎是一層一戶，總共規劃 168 戶；",
+      "地下 4 層停車場，六棟相通。"
+     ],
+     "en": [
+      "Almost every floor is a single home, 168 homes in all;",
+      "four basement levels of parking link all six towers."
+     ],
+     "time": "2026-12-21 07:40",
+     "time1": "07:45",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      }
+     }
+    },
+    {
+     "dur": 24,
+     "move": "orbit",
+     "at": "palace",
+     "weather": "few",
+     "alt": 160,
+     "dist": 260,
+     "from": 120,
+     "arc": -60,
+     "pitch": -18,
+     "zh": [
+      "結構採用制震壁與黏彈性阻尼器，",
+      "基地四周有圍牆與約 500 公尺長的水道環繞。"
+     ],
+     "en": [
+      "The structure uses damping walls with viscoelastic dampers,",
+      "and the site is ringed by a wall and a water channel about 500 m long."
+     ],
+     "time": "2026-12-21 07:48",
+     "time1": "07:53",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      }
+     }
+    },
+    {
+     "dur": 26,
+     "move": "orbit",
+     "at": "shw",
+     "weather": "few",
+     "alt": 380,
+     "dist": 440,
+     "from": 150,
+     "arc": 25,
+     "pitch": -44,
+     "zh": [
+      "日照：冬至的中午，臺北的太陽仰角約 41.5 度，",
+      "最高的 C、D 棟影子向北延伸約 113 公尺。"
+     ],
+     "en": [
+      "Sun and shade: at noon on the winter solstice Taipei's sun is about 41.5° up,",
+      "and the shadow of towers C and D reaches about 113 m to the north."
+     ],
+     "time": "2026-12-21 11:47",
+     "time1": "11:57",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.1,
+       "base": 1800
+      },
+      "grade": {
+       "warm": 0.2,
+       "sat": 1.06,
+       "contrast": 1.08
+      }
+     }
+    },
+    {
+     "dur": 24,
+     "move": "orbit",
+     "at": "shs",
+     "weather": "few",
+     "alt": 380,
+     "dist": 440,
+     "from": 165,
+     "arc": 25,
+     "pitch": -46,
+     "zh": [
+      "夏至的中午，太陽仰角約 88 度，",
+      "六棟大樓幾乎沒有影子。"
+     ],
+     "en": [
+      "At noon on the summer solstice the sun is about 88° up,",
+      "and the six towers cast almost no shadow."
+     ],
+     "time": "2026-06-21 11:50",
+     "time1": "11:59",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.1,
+       "base": 1800
+      },
+      "grade": {
+       "warm": 0.2,
+       "sat": 1.06,
+       "contrast": 1.08
+      }
+     }
+    },
+    {
+     "dur": 26,
+     "move": "pan",
+     "at": "flat",
+     "weather": "few",
+     "alt": 1.6,
+     "clr": 0.5,
+     "dist": 3.2,
+     "pitch": 2,
+     "from": 360,
+     "arc": -6,
+     "fov": 70,
+     "banner": {
+      "zh": "虛構的示意樣品屋・非實際格局",
+      "en": "Fictional mock-up flat · not an actual layout",
+      "bg": "#5a3e2b"
+     },
+     "zh": [
+      "以下是虛構的示意樣品屋，",
+      "約在 80 公尺高，窗戶面向南方的仁愛路。"
+     ],
+     "en": [
+      "What follows is a fictional mock-up flat,",
+      "about 80 m up, its windows facing Ren'ai Road to the south."
+     ],
+     "time": "2026-12-21 07:58",
+     "time1": "08:05",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.15,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.6,
+       "sat": 1.08,
+       "contrast": 1.06
+      },
+      "inside": true
+     }
+    },
+    {
+     "dur": 26,
+     "move": "pan",
+     "at": "flat",
+     "weather": "few",
+     "alt": 1.6,
+     "clr": 0.5,
+     "dist": 3.2,
+     "pitch": 4,
+     "from": 385,
+     "arc": 6,
+     "fov": [
+      70,
+      50
+     ],
+     "hero": true,
+     "banner": {
+      "zh": "虛構的示意樣品屋・非實際格局",
+      "en": "Fictional mock-up flat · not an actual layout",
+      "bg": "#5a3e2b"
+     },
+     "zh": [
+      "冬至的傍晚，夕陽從西南方斜照進來，",
+      "樓下仁愛路的樹冠染成金色。"
+     ],
+     "en": [
+      "On a winter-solstice evening the low sun slants in from the south-west,",
+      "and the tree canopy of Ren'ai Road below turns gold."
+     ],
+     "time": "2026-12-21 16:40",
+     "time1": "16:56",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.2,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 1.2,
+       "sat": 1.18,
+       "contrast": 1.1
+      },
+      "inside": true
+     }
+    },
+    {
+     "dur": 22,
+     "move": "orbit",
+     "at": "renai",
+     "weather": "few",
+     "alt": 180,
+     "dist": 600,
+     "from": 200,
+     "arc": -40,
+     "pitch": -8,
+     "zh": [
+      "大門前就是仁愛路的林蔭大道，",
+      "東側是建國南路的高架道路。"
+     ],
+     "en": [
+      "Ren'ai Road's tree-lined boulevard runs past the gate,",
+      "and the Jianguo South Road viaduct rises to the east."
+     ],
+     "time": "2026-12-21 17:00",
+     "time1": "17:05",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.2,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 1.2,
+       "sat": 1.18,
+       "contrast": 1.1
+      }
+     }
+    },
+    {
+     "dur": 22,
+     "move": "pull",
+     "at": "palace",
+     "weather": "clear",
+     "alt": 320,
+     "dist0": 400,
+     "dist": 1600,
+     "from": 200,
+     "pitch": -6,
+     "zh": [
+      "本片為示意畫面：建築為依開放街圖輪廓的簡化模型，樣品屋為虛構；",
+      "非建商官方資料、非廣告，不提供房價；日照依當天計算。"
+     ],
+     "en": [
+      "Illustration: the buildings are simplified models from OpenStreetMap outlines and the flat is fictional;",
+      "not developer material or an advertisement, and no prices are given. The light follows that day's sun."
+     ],
+     "time": "2026-12-21 18:05",
+     "time1": "18:11",
+     "fx": {
+      "shadow": true,
+      "cloud": {
+       "cover": 0.1,
+       "base": 1600
+      },
+      "grade": {
+       "warm": 0.2,
+       "sat": 1.05,
+       "contrast": 1.05
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "title": "宏盛帝寶（Wikipedia）",
+   "url": "https://zh.wikipedia.org/wiki/宏盛帝寶"
+  },
+  {
+   "title": "OpenStreetMap：宏盛帝寶 A–F 棟輪廓與高度",
+   "url": "https://www.openstreetmap.org/way/289964290"
+  },
+  {
+   "title": "交通部民航局 無人機專區",
+   "url": "https://drone.caa.gov.tw/"
+  }
+ ],
+ "drama": {
+  "tz": 8,
+  "fx": {
+   "shadow": true,
+   "cloud": {
+    "cover": 0.15,
+    "base": 1600
+   },
+   "grade": {
+    "warm": 0.6,
+    "sat": 1.08,
+    "contrast": 1.06
+   }
+  },
+  "banner": {
+   "zh": "示意畫面・非建商官方資料・非廣告",
+   "en": "Illustration · not developer material · not an advertisement",
+   "bg": "#2b3a46"
+  },
+  "shadow": {
+   "at": "palace",
+   "size": 1000,
+   "bld": true
+  },
+  "skip": [
+   {
+    "lat": 25.03911,
+    "lon": 121.53663,
+    "r": 85,
+    "c": true
+   }
+  ],
+  "objects": [
+   {
+    "type": "stones",
+    "lat": 25.03911,
+    "lon": 121.53663,
+    "polys": [
+     {
+      "p": [
+       [
+        -32.7,
+        32.4
+       ],
+       [
+        -30.1,
+        30.1
+       ],
+       [
+        -23.9,
+        30.1
+       ],
+       [
+        -20.4,
+        28.6
+       ],
+       [
+        -17.9,
+        28
+       ],
+       [
+        -15.3,
+        27.8
+       ],
+       [
+        -10.7,
+        29.1
+       ],
+       [
+        -8.6,
+        30.8
+       ],
+       [
+        -1.5,
+        30.4
+       ],
+       [
+        -0.7,
+        55.8
+       ],
+       [
+        -31.6,
+        55.9
+       ]
+      ],
+      "h": 99.95,
+      "taper": 0,
+      "rough": 0,
+      "c": "#d9d2c4",
+      "facade": {
+       "kind": "grid",
+       "w": 3.2,
+       "h": 3.57
+      },
+      "roof": "#8f8a80"
+     },
+     {
+      "p": [
+       [
+        9.8,
+        29.9
+       ],
+       [
+        17,
+        29.1
+       ],
+       [
+        20.8,
+        27.8
+       ],
+       [
+        23.9,
+        27.1
+       ],
+       [
+        26.3,
+        27.2
+       ],
+       [
+        29.6,
+        28
+       ],
+       [
+        31.6,
+        28.9
+       ],
+       [
+        37.6,
+        28.9
+       ],
+       [
+        38.1,
+        30.3
+       ],
+       [
+        41,
+        30.8
+       ],
+       [
+        41.6,
+        54.7
+       ],
+       [
+        9.9,
+        54.9
+       ]
+      ],
+      "h": 99.95,
+      "taper": 0,
+      "rough": 0,
+      "c": "#d9d2c4",
+      "facade": {
+       "kind": "grid",
+       "w": 3.2,
+       "h": 3.57
+      },
+      "roof": "#8f8a80"
+     },
+     {
+      "p": [
+       [
+        -51.6,
+        8.5
+       ],
+       [
+        -47.3,
+        8.4
+       ],
+       [
+        -47.5,
+        -3.2
+       ],
+       [
+        -50.8,
+        -2.9
+       ],
+       [
+        -50.4,
+        -10.8
+       ],
+       [
+        -35.3,
+        -10.5
+       ],
+       [
+        -32.1,
+        -9.1
+       ],
+       [
+        -30,
+        -5.8
+       ],
+       [
+        -29.5,
+        16.3
+       ],
+       [
+        -51.6,
+        16.3
+       ]
+      ],
+      "h": 81.6,
+      "taper": 0,
+      "rough": 0,
+      "c": "#d9d2c4",
+      "facade": {
+       "kind": "grid",
+       "w": 3.2,
+       "h": 3.57
+      },
+      "roof": "#8f8a80"
+     },
+     {
+      "p": [
+       [
+        35.8,
+        -6.9
+       ],
+       [
+        37.7,
+        -10.1
+       ],
+       [
+        39.7,
+        -11.7
+       ],
+       [
+        43.5,
+        -12.5
+       ],
+       [
+        53.4,
+        -12.6
+       ],
+       [
+        53.8,
+        6.1
+       ],
+       [
+        58.2,
+        6
+       ],
+       [
+        58.3,
+        14
+       ],
+       [
+        36.6,
+        14.5
+       ]
+      ],
+      "h": 81.6,
+      "taper": 0,
+      "rough": 0,
+      "c": "#d9d2c4",
+      "facade": {
+       "kind": "grid",
+       "w": 3.2,
+       "h": 3.57
+      },
+      "roof": "#8f8a80"
+     },
+     {
+      "p": [
+       [
+        -46.1,
+        -41.5
+       ],
+       [
+        -45.1,
+        -41.5
+       ],
+       [
+        -44.9,
+        -25.3
+       ],
+       [
+        -45.8,
+        -25.3
+       ],
+       [
+        -45.7,
+        -19.8
+       ],
+       [
+        -46,
+        -19.6
+       ],
+       [
+        -46.4,
+        -19.2
+       ],
+       [
+        -56.4,
+        -19.1
+       ],
+       [
+        -65.3,
+        -19.1
+       ],
+       [
+        -65.4,
+        -33.1
+       ],
+       [
+        -67,
+        -33.1
+       ],
+       [
+        -67.1,
+        -38.1
+       ],
+       [
+        -65.7,
+        -38.1
+       ],
+       [
+        -65.7,
+        -40.5
+       ],
+       [
+        -68.2,
+        -40.5
+       ],
+       [
+        -68.2,
+        -41.4
+       ],
+       [
+        -67.5,
+        -41.4
+       ],
+       [
+        -67.6,
+        -44.1
+       ],
+       [
+        -66.8,
+        -45
+       ],
+       [
+        -66.9,
+        -49.9
+       ],
+       [
+        -65,
+        -49.9
+       ],
+       [
+        -65,
+        -50.7
+       ],
+       [
+        -57.3,
+        -50.7
+       ],
+       [
+        -57.3,
+        -50
+       ],
+       [
+        -52,
+        -50.1
+       ],
+       [
+        -50.6,
+        -49.6
+       ],
+       [
+        -49.4,
+        -48.9
+       ],
+       [
+        -48.2,
+        -48
+       ],
+       [
+        -47.3,
+        -47
+       ],
+       [
+        -46.6,
+        -45.7
+       ],
+       [
+        -46.1,
+        -44.3
+       ]
+      ],
+      "h": 64.45,
+      "taper": 0,
+      "rough": 0,
+      "c": "#d9d2c4",
+      "facade": {
+       "kind": "grid",
+       "w": 3.2,
+       "h": 3.57
+      },
+      "roof": "#8f8a80"
+     },
+     {
+      "p": [
+       [
+        70.8,
+        -53
+       ],
+       [
+        72.2,
+        -21.8
+       ],
+       [
+        51.2,
+        -21.1
+       ],
+       [
+        50.7,
+        -46.6
+       ],
+       [
+        51.6,
+        -49.1
+       ],
+       [
+        53.8,
+        -51.1
+       ],
+       [
+        56.9,
+        -52.5
+       ]
+      ],
+      "h": 64.45,
+      "taper": 0,
+      "rough": 0,
+      "c": "#d9d2c4",
+      "facade": {
+       "kind": "grid",
+       "w": 3.2,
+       "h": 3.57
+      },
+      "roof": "#8f8a80"
+     }
+    ],
+    "city": true,
+    "when": "outside",
+    "sink": 0.6
+   },
+   {
+    "type": "unit",
+    "lat": 25.039415,
+    "lon": 121.536471,
+    "agl": 80.0,
+    "heading": 180.0,
+    "w": 14,
+    "d": 9,
+    "h": 3.4,
+    "fabric": "#8a7f6e",
+    "when": "inside"
+   }
+  ]
+ }
+}
