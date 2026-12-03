@@ -84,21 +84,41 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == '/studio/put':
             name = os.path.basename(urllib.parse.parse_qs(u.query).get('name', ['tour.bin'])[0]); name = re.sub(r'[^\w.\-+()一-鿿]', '_', name)
             score = name.endswith(('.wav', '.score.json'))             # --rescore: the pieces of a film's new music, not a film
+            q = urllib.parse.parse_qs(u.query); fixed = q.get('fixed', [''])[0] == '1'; h264 = q.get('h264', [''])[0] == '1'
+            if q.get('append', [''])[0] == '1':  # frame by frame with the page's video encoder (WebCodecs): the encoded stream, piece by piece
+                seq = int(q.get('seq', ['0'])[0] or 0); es = os.path.join(WORK, 'rec', os.path.splitext(name)[0] + '.h264'); os.makedirs(os.path.dirname(es), exist_ok=True)
+                if seq != (0 if seq == 0 else STATE.setdefault('appends', {}).get(es, -1) + 1): return self._json({'ok': False, 'error': f'piece {seq} out of order'}, 409)
+                left = n
+                with open(es, 'wb' if seq == 0 else 'ab') as f:
+                    while left > 0:
+                        chunk = self.rfile.read(min(1 << 20, left))
+                        if not chunk: break
+                        f.write(chunk); left -= len(chunk)
+                if left: return self._json({'ok': False, 'error': 'incomplete upload'}, 400)
+                STATE.setdefault('appends', {})[es] = seq; return self._json({'ok': True, 'seq': seq})
             D = os.path.join(WORK, 'score') if name.endswith('.wav') else os.path.join(OUT, '_score') if score else OUT
-            os.makedirs(D, exist_ok=True); tmp = os.path.join(D, name + '.part'); left = n
-            with open(tmp, 'wb') as f:
-                while left > 0:
-                    chunk = self.rfile.read(min(1 << 20, left))
-                    if not chunk: break
-                    f.write(chunk); left -= len(chunk)
-            if left: return self._json({'ok': False, 'error': 'incomplete upload'}, 400)
-            os.replace(tmp, os.path.join(D, name))
+            os.makedirs(D, exist_ok=True)
+            if not h264:
+                tmp = os.path.join(D, name + '.part'); left = n
+                with open(tmp, 'wb') as f:
+                    while left > 0:
+                        chunk = self.rfile.read(min(1 << 20, left))
+                        if not chunk: break
+                        f.write(chunk); left -= len(chunk)
+                if left: return self._json({'ok': False, 'error': 'incomplete upload'}, 400)
+                os.replace(tmp, os.path.join(D, name))
             if score: return self._json({'ok': True, 'name': name, 'bytes': n})
-            q = urllib.parse.parse_qs(u.query); fixed = q.get('fixed', [''])[0] == '1'
             if fixed:                             # a fixed-step recording: its frames get even times; a frame lost on the way would be a jump
                 fps = int(q.get('fps', ['30'])[0] or 30); want = int(float(q.get('frames', ['0'])[0] or 0)); got = None
-                try: got = retime(os.path.join(OUT, name), fps)
-                except Exception as e: say(f'  ！{name}: the frames could not be given even times ({e}); the recording is checked as it is')
+                if h264:                          # the page's encoder: every frame is in the stream, in order; it only needs its .mp4 box
+                    es = os.path.join(WORK, 'rec', os.path.splitext(name)[0] + '.h264'); STATE.setdefault('appends', {}).pop(es, None)
+                    try: got = box_h264(es, os.path.join(OUT, name), fps); n = os.path.getsize(os.path.join(OUT, name))
+                    except Exception as e:
+                        say(f'  ✗ {name}: the encoded video could not be put in an .mp4 ({e})'); STATE.setdefault('retry', []).append(os.path.splitext(name)[0])
+                        return self._json({'ok': False, 'error': f'mp4: {e}'}, 500)
+                else:
+                    try: got = retime(os.path.join(OUT, name), fps)
+                    except Exception as e: say(f'  ！{name}: the frames could not be given even times ({e}); the recording is checked as it is')
                 if got is not None and want and got < want - max(3, want * 0.005):
                     base = os.path.splitext(name)[0]; first = base not in STATE['stuttered']; STATE['stuttered'].add(base)
                     set_aside(os.path.join(OUT, name), f'{want - got} of its {want} frames were lost while saving (the picture would jump)')
@@ -372,24 +392,32 @@ def one_run(allj, todo, limit):
     return run
 
 
+try:
+    sys.path.insert(0, os.path.join(PKG, '_tools')); import rollback_partial as _rb    # 2026-12-03: an interrupted re-recording is undone next time
+except Exception: _rb = None
+
+
 def set_aside_old(name, since):
     """Move an old-look recording (and its subtitled and web copies, and the package's copy) to _old_look/<date>/, so it is recorded
     again; nothing is deleted."""
-    stamp = time.strftime('%Y%m%d', time.localtime(since)); moved = []
+    stamp = time.strftime('%Y%m%d', time.localtime(since)); moved = []; pairs = []
     for sub in ('', 'web', 'bilingual'):
         p = os.path.join(OUT, sub, name + '.mp4')
         if os.path.exists(p):
             d = os.path.join(OUT, '_old_look', stamp, sub or 'raw'); os.makedirs(d, exist_ok=True); t = os.path.join(d, name + '.mp4')
             if os.path.exists(t): t = os.path.join(d, name + time.strftime('.%H%M%S', time.localtime()) + '.mp4')
-            os.replace(p, t); moved.append(sub or 'raw')
+            os.replace(p, t); moved.append(sub or 'raw'); pairs.append([p, t])
     try:
         folder = next((m['folder'] for m in json.load(open(os.path.join(PKG, 'youtube_metadata.json'), encoding='utf-8'))['videos'] if m['file'] == name), None)
         p = folder and os.path.join(PKG, folder, name + '.mp4')
         if p and os.path.exists(p):
             d = os.path.join(PKG, '_old_look', stamp, folder); os.makedirs(d, exist_ok=True); t = os.path.join(d, name + '.mp4')
             if os.path.exists(t): t = os.path.join(d, name + time.strftime('.%H%M%S', time.localtime()) + '.mp4')
-            os.replace(p, t); moved.append('package')
+            os.replace(p, t); moved.append('package'); pairs.append([p, t])
     except Exception as e: say(f'  (package copy of {name} not moved: {e})')
+    if _rb and pairs:
+        try: _rb.note('aside', name, {'moved': pairs})
+        except Exception: pass
     say(f'  old look, recorded again: {name} (earlier version kept in _old_look/{stamp}: {", ".join(moved)})')
 
 
@@ -546,6 +574,28 @@ def retime(p, fps=30):
     try: os.remove(tmp)
     except OSError: pass
     raise RuntimeError('ffmpeg could not set the frame times')
+
+
+def box_h264(es, dst, fps=30):
+    """frame by frame with the page's video encoder: the H.264 stream (Annex B, one frame after another, film frame n = n/fps s) into an .mp4
+    (copied, not encoded again); the number of frames"""
+    if not FF or not PROBE: raise RuntimeError('ffmpeg not found')
+    if not os.path.exists(es) or os.path.getsize(es) < 10000: raise RuntimeError('no encoded video')
+    tmp = dst + '.box.mp4'; box = ['-c', 'copy', '-video_track_timescale', str(fps * 1000), '-movflags', '+faststart', tmp]; why = 'ffmpeg failed'
+    for cmd in ([FF, '-v', 'error', '-y', '-r', str(fps), '-i', es] + box,                                                        # input frame rate: frame n at n/fps
+                [FF, '-v', 'error', '-y', '-framerate', str(fps), '-i', es, '-bsf:v', f'setts=ts=N/({fps}*TB)'] + box):           # (the stream's own timing ignored)
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
+        if r.returncode or not os.path.exists(tmp): why = (r.stderr or 'ffmpeg failed').strip()[-200:]; continue
+        ts = packets(tmp); d = [b - a for a, b in zip(ts, ts[1:])]
+        if len(ts) >= 2 and max(d) < 1.5 / fps and min(d) > 0.5 / fps:
+            os.replace(tmp, dst)
+            try: os.remove(es)
+            except OSError: pass
+            return len(ts)
+        why = 'frame times not even'
+    try: os.remove(tmp)
+    except OSError: pass
+    raise RuntimeError(why)
 
 
 def need_music():
@@ -740,6 +790,9 @@ def main():
     ap.add_argument('--silent', action='store_true', help='record again every film recorded without sound (_tools/look.json "silent"); with --long, the long editions')
     ap.add_argument('--long', default='', help='record a long edition (data/tours_long, YouTube only) into tours_out/long/: a place id, name or number, or "all"')
     args = ap.parse_args()
+    if _rb and not getattr(args, 'list', False):          # 2026-12-03: a re-recording or save that an interruption left half done is undone first
+        try: _rb.aside(say); _rb.files(say)
+        except Exception as e: say(f'（撤回中斷的工作沒有完成：{e}）')
     if not os.path.exists(os.path.join(V7, 'index.html')): sys.exit('✗ run this from the studio/ folder inside the AERO Explorer v7 package')
     os.makedirs(OUT, exist_ok=True); os.makedirs(WORK, exist_ok=True); STATE['log'] = open(os.path.join(OUT, 'studio-log.txt'), 'a', encoding='utf-8')
     w, h = (int(x) for x in args.size.lower().split('x'))
@@ -786,7 +839,7 @@ def main():
         say(f'{len(allj)} tour(s), {len(todo)} to record (about {len(todo) * 6.5 / 60:.1f} h)');
         if not args.list and allj and not args.long: finish(args, allj)
         return
-    STATE['jobs'] = todo; STATE['all_jobs'] = list(todo); STATE['total'] = len(todo); STATE['opts'] = {'w': w, 'h': h, 'bps': int(args.mbps * 1e6), 'fps': args.fps, 'quality': args.quality, 'from': args.start, 'prewarm': not args.no_prewarm, 'same_window': bool(args.same_window), 'fixed': FIXED}
+    STATE['jobs'] = todo; STATE['all_jobs'] = list(todo); STATE['total'] = len(todo); STATE['opts'] = {'w': w, 'h': h, 'bps': int(args.mbps * 1e6), 'fps': args.fps, 'quality': args.quality, 'from': args.start, 'prewarm': not args.no_prewarm, 'same_window': bool(args.same_window), 'fixed': FIXED, 've': os.environ.get('AERO_REC_VE', '1') != '0'}
     try: srv = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     except OSError as e: sys.exit(f'✗ port {args.port} is busy ({e}); try --port 8778')
     threading.Thread(target=srv.serve_forever, daemon=True).start()

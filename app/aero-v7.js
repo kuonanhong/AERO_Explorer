@@ -333,7 +333,8 @@ const TERRAIN = {
     this.active++;
     try {
       const dz = Math.min(n.z, DEM_MAX_Z), s = n.z - dz, ax = n.x >> s, ay = n.y >> s;
-      const [h, tex] = await Promise.all([DEM.load(dz, ax, ay), n.z <= 19 ? TEX_LOADER.loadAsync(IMG_URL(n.z, n.x, n.y)).then(t => (this.imgOK++, t)).catch(() => (this.imgFails++, null)) : null]);
+      const [h, tex] = await Promise.all([DEM.load(dz, ax, ay), n.z <= 19 ? TEX_LOADER.loadAsync(IMG_URL(n.z, n.x, n.y)).then(t => imgBlank(t.image) ? (t.dispose(), this.imgBlank = (this.imgBlank || 0) + 1, 'blank') : (this.imgOK++, t)).catch(() => (this.imgFails++, null)) : null]);
+      if (tex === 'blank') { n.fails = 3; n.state = 3; n.retryAt = 1e12; return; }
       if (!tex) { this.fail(n); return; }
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       n.mesh = new THREE.Mesh(this.geometry(n, h, dz, s, ax, ay), terrainMaterial(tex)); n.mesh.matrixAutoUpdate = false; n.mesh.visible = false; n.mesh.renderOrder = 0;
@@ -2661,6 +2662,7 @@ const FPSWIN = { t: 0, n: 0 };
 let FRAME_ERR = 0;
 function frame(now) {
   if (!TOUR.studio?.clock) requestAnimationFrame(frame);   // the Studio paces frames itself (see tourStudioClock)
+  if (tourRecBusy()) return;   // frame by frame: the video encoder first catches up (2026-12-02)
   const fx = tourFixedDt(), dtr = fx || Math.max(1e-3, (now - lastT) / 1000), dt = fx || Math.min(0.05, dtr); lastT = now;
   APP.fps = lerp(APP.fps, 1 / dtr, 0.05);
   if (APP.state !== 'sim' || !APP.veh || !renderer) return;
@@ -3417,16 +3419,60 @@ function tourPaint(R) {   // compose one frame of the recording on a 2D canvas
   g.shadowBlur = 0; text(t('tour.sim'), W * 0.012, H * 0.975, 0.78, `500 ${H * 0.019}px ${F}`, 'left'); text('Esri World Imagery · AWS Terrain Tiles · © OpenStreetMap', W * 0.988, H * 0.975, 0.78, `400 ${H * 0.017}px ${F}`, 'right');
   if (R.fade > 0.003) { g.globalAlpha = R.fade; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); } g.globalAlpha = 1;
 }
-function tourAfterRender() { const R = TOUR.run, rec = TOUR.rec; if (R && rec?.on) { if (!R.warm) tourPaint(R); else { const g = rec.g; g.fillStyle = '#000'; g.fillRect(0, 0, rec.w, rec.h); } rec.track?.requestFrame?.(); if (rec.fixed) rec.frames++; } }
+function tourAfterRender() { const R = TOUR.run, rec = TOUR.rec; if (R && rec?.on) { if (!R.warm) tourPaint(R); else { const g = rec.g; g.fillStyle = '#000'; g.fillRect(0, 0, rec.w, rec.h); }
+  if (rec.enc) { if (rec.enc.state === 'configured') { const vf = new VideoFrame(rec.cv, { timestamp: Math.round(rec.frames * 1e6 / rec.fps), duration: Math.round(1e6 / rec.fps) }); rec.enc.encode(vf, { keyFrame: rec.frames % (rec.fps * 2) === 0 }); vf.close(); rec.frames++; } }
+  else { rec.track?.requestFrame?.(); if (rec.fixed) rec.frames++; } } }
 /* Fixed-step recording (Studio, 2026-12-01): every drawn frame moves the film on by exactly 1/fps of a second, however long the computer took to
    draw it, and that frame alone goes to the recorder (captureStream(0) + requestFrame). A slow computer then only makes the recording take
    longer; studio.py gives the frames their even times (30 a second) and adds the film's music, rendered offline, afterwards. */
 function tourFixedDt() { const rec = TOUR.rec; return rec?.fixed && rec.on ? 1 / rec.fps : 0; }
+/* Frame by frame with the browser's own video encoder (WebCodecs, 2026-12-02): each frame goes to the encoder with its film time (n/fps),
+   and the next frame is drawn only when the encoder has room (tourRecBusy), so no frame is ever dropped (on the night of 2026-12-01 the
+   MediaRecorder lost 0.5–2 % of the frames of heavy scenes). The encoded H.264 goes to studio.py piece by piece; studio.py makes the .mp4. */
+function tourRecBusy() { const r = TOUR.rec; return !!(r && r.enc && r.on && (r.enc.encodeQueueSize > 2 || r.sending > 2)); }
+async function tourVEConfig(o) {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') return null;
+  for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42E01F']) {
+    const cfg = { codec, width: o.w || 1280, height: o.h || 720, bitrate: o.bps || 6_000_000, framerate: o.fps || 30, avc: { format: 'annexb' }, latencyMode: 'quality', bitrateMode: 'variable' };
+    try { const s = await VideoEncoder.isConfigSupported(cfg); if (s && s.supported) return cfg; } catch { }
+  }
+  return null;
+}
+function tourVESend(rec) {
+  if (!rec.bufBytes) return rec.sent;
+  const body = new Blob(rec.buf), k = rec.seq++; rec.buf = []; rec.bufBytes = 0; rec.sending++;
+  rec.sent = rec.sent.then(async () => { const r = await fetch(`/studio/put?name=${encodeURIComponent(rec.name)}&append=1&seq=${k}`, { method: 'POST', body }); if (!r.ok) throw new Error('append ' + r.status); rec.bytes += body.size; })
+    .catch(e => { rec.err = rec.err || String(e); }).finally(() => { rec.sending--; });
+  return rec.sent;
+}
+async function tourVEFinish(rec) {
+  try { if (rec.keep && rec.enc.state === 'configured') await rec.enc.flush(); } catch (e) { rec.err = rec.err || String(e); }
+  try { rec.enc.close(); } catch { }
+  rec.mr.state = 'inactive';
+  if (!rec.keep || !rec.frames) { rec.done?.(null); tourBar(); return; }
+  tourVESend(rec); await rec.sent;
+  if (rec.err) { rec.done?.({ error: 'video encoder: ' + rec.err }); tourBar(); return; }
+  try {
+    const q = `&h264=1&fixed=1&frames=${rec.frames}&fps=${rec.fps}&parts=${rec.seq}&dur=${(rec.plan.dur - (rec.from || 0)).toFixed(3)}`;
+    const r = await fetch('/studio/put?name=' + encodeURIComponent(rec.name) + q, { method: 'POST', body: '' }); if (!r.ok) throw new Error(r.status);
+    rec.done?.({ name: rec.name, bytes: rec.bytes });
+  } catch (e) { rec.done?.({ error: String(e) }); }
+  tourBar();
+}
 function tourRecMime(audio = true) { const M = globalThis.MediaRecorder; if (!M) return ''; return (audio ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(m => M.isTypeSupported(m)) || ''; }
 function tourRecStart(R, opts) {
   const fixed = !!opts.fixed && typeof CanvasCaptureMediaStreamTrack !== 'undefined', fps = opts.fps || 30;   // fixed-step: frames only on request, no live sound
-  const mime = tourRecMime(!fixed); if (!mime) { toast(t('tour.noRec')); R.rec = false; return; }
   const w = opts.w || 1280, h = opts.h || 720, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', { alpha: false }); g.fillRect(0, 0, w, h);
+  const vec = opts.fixed && TOUR.studio?.ve;
+  if (vec) {   // frame by frame through the video encoder (no MediaRecorder, no live sound)
+    const rec = TOUR.rec = { on: false, cv, g, w, h, mr: { state: 'inactive' }, fixed: true, fps, frames: 0, track: null, from: R.from, plan: R.plan, name: (opts.name || 'tour') + '.mp4', keep: true, done: opts.done,
+      enc: null, buf: [], bufBytes: 0, seq: 0, sent: Promise.resolve(), sending: 0, err: null, bytes: 0 };
+    rec.enc = new VideoEncoder({ output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); rec.buf.push(b); rec.bufBytes += b.length; if (rec.bufBytes >= 4 << 20) tourVESend(rec); }, error: e => { rec.err = rec.err || String(e?.message || e); } });
+    try { rec.enc.configure(vec); } catch (e) { rec.err = String(e?.message || e); }
+    rec.wait = () => { rec.wait = null; rec.on = true; rec.mr.state = 'recording'; tourBar(); };
+    tourBar(); return;
+  }
+  const mime = tourRecMime(!fixed); if (!mime) { toast(t('tour.noRec')); R.rec = false; return; }
   const stream = cv.captureStream(fixed ? 0 : fps), tracks = [...stream.getVideoTracks()]; let dest = null;
   if (!fixed && scoreInit()) { dest = SCORE.ctx.createMediaStreamDestination(); SCORE.out.connect(dest); tracks.push(...dest.stream.getAudioTracks()); }
   const mr = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: opts.bps || 6_000_000, audioBitsPerSecond: 128_000 }), chunks = [];
@@ -3436,7 +3482,7 @@ function tourRecStart(R, opts) {
   rec.wait = () => { rec.wait = null; rec.on = true; mr.start(1000); tourBar(); };   // the recorder starts with the first frame of the film
   tourBar();
 }
-function tourRecStop(discard) { const rec = TOUR.rec; if (!rec) return; rec.keep = !discard; rec.on = false; try { if (rec.mr.state !== 'inactive') rec.mr.stop(); else { TOUR.rec = null; rec.done?.(null); } } catch { TOUR.rec = null; } }
+function tourRecStop(discard) { const rec = TOUR.rec; if (!rec) return; rec.keep = !discard; rec.on = false; if (rec.enc) { TOUR.rec = null; tourVEFinish(rec); return; } try { if (rec.mr.state !== 'inactive') rec.mr.stop(); else { TOUR.rec = null; rec.done?.(null); } } catch { TOUR.rec = null; } }
 function tourFileName(plan, mime) { const safe = s => String(s).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60), a = tourCapLang(plan), b = tourCap2Lang(plan); return `${safe(plan.place.zh || plan.place.en)}_${safe(plan.id)}_${safe(tourTxt(plan.title))}_${(a === 'en' ? 'en' : a === 'zh' ? 'zh-Hant' : I18N.lang) + (b ? '+en' : '')}.${mime.startsWith('video/mp4') ? 'mp4' : 'webm'}`; }
 async function tourRecSave(rec, blob) {
   if (TOUR.studio) { try { const q = rec.fixed ? `&fixed=1&frames=${rec.frames}&fps=${rec.fps}&dur=${(rec.plan.dur - (rec.from || 0)).toFixed(3)}` : '', r = await fetch('/studio/put?name=' + encodeURIComponent(rec.name) + q, { method: 'POST', body: blob }); if (!r.ok) throw new Error(r.status); rec.done?.({ name: rec.name, bytes: blob.size }); } catch (e) { rec.done?.({ error: String(e) }); } return; }
@@ -3610,6 +3656,7 @@ async function tourStudioBoot() {
   const q = new URLSearchParams(location.search); if (!q.has('studio')) return false;
   const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => { });
   try { const jobs = await fetchJSON('/studio/jobs', { timeout: 15000 }); TOUR.studio = { jobs: jobs.jobs || [], k: -1, post, opts: jobs }; } catch (e) { console.error('studio', e); return false; }
+  if (TOUR.studio.opts.fixed && TOUR.studio.opts.ve !== false) { TOUR.studio.ve = await tourVEConfig(TOUR.studio.opts); post('/studio/log', { msg: TOUR.studio.ve ? `encoder: ${TOUR.studio.ve.codec} (WebCodecs, frame by frame)` : 'encoder: MediaRecorder (WebCodecs H.264 not available here)' }); }
   document.body.dataset.studio = '1'; if (TOUR.studio.opts.quality) { APP.quality = TOUR.studio.opts.quality; SET.quality = APP.quality; }
   addEventListener('error', e => post('/studio/log', { level: 'error', msg: 'error: ' + String(e.message) }));
   addEventListener('unhandledrejection', e => post('/studio/log', { level: 'error', msg: 'error: ' + String(e.reason?.message || e.reason) }));
@@ -3631,7 +3678,7 @@ function tourStudioClock() {
   setInterval(() => {   // progress line for the terminal every 15 s
     const R = TOUR.run, fps = (APP.frameN - n0) / 15; n0 = APP.frameN; still = fps < 0.5 ? still + 1 : 0;
     let m = !R ? 'loading the place' : R.warm ? `preparing scenery ${Math.round(100 * R.warm.k / R.warm.list.length)}%` : R.playing ? `recording ${tourClock(R.t)} / ${tourClock(R.plan.dur)}` : R.ended ? 'saving the video' : 'waiting';
-    m += ` · ${fps.toFixed(0)} fps` + (document.hidden ? ' · window hidden' : '') + (TOUR.rec ? ` · recorder ${TOUR.rec.mr.state}` : '');
+    m += ` · ${fps.toFixed(0)} fps` + (document.hidden ? ' · window hidden' : '') + (TOUR.rec ? (TOUR.rec.enc ? ` · encoder ${TOUR.rec.enc.state} (queue ${TOUR.rec.enc.encodeQueueSize}, sending ${TOUR.rec.sending})` : ` · recorder ${TOUR.rec.mr.state}`) : '');
     if (APP.lastErr && APP.lastErr !== shown) { shown = APP.lastErr; m += ' · error: ' + shown.split('\n').slice(0, 3).join(' | ').slice(0, 400); }
     if (still >= 2) m += ' · nothing is being drawn: bring the AERO window to the front and keep the display awake';
     S.post('/studio/log', { msg: `[${tourStudioPos(S)}] ` + m });
@@ -6023,6 +6070,13 @@ const STONE_SITES = {
   // Giza: the three pyramids and the queens' pyramids were grey boxes with windows, 139 m high (picture check 2026-11-30). On the plateau a
   // building 24 m or higher is a true pyramid (smooth faces up to a point); the lower ones (the Sphinx, 20 m; mastabas, temples) are stone blocks. Giza town stays a town.
   'unesco-86': { r: 1600, form: 'apex', apexMin: 24, tint: ['#c9b48c', '#bfa983', '#d0bc95', '#c4ae86'] },
+  // Chichén Itzá: El Castillo (30 m, nine terraces) was a grey block of windows (morning check 2026-12-02). Within 800 m of the site's
+  // point — the Great Plaza, the Warriors, El Caracol and the Nunnery — buildings of 10 m or more are stepped limestone, the lower ones
+  // stone blocks; the hotels and Pisté further out stay as they are.
+  'unesco-483': { r: 800, form: 'pyramid', tint: ['#cfc8b6', '#c2baa6', '#d6cfbe', '#bbb29d', '#c8bfaa'] },
+  // Aït-Ben-Haddou: the ksar's rammed-earth houses and kasbahs, and the villages of the Ounila valley, were blue-grey boxes with windows
+  // (picture check 2026-12-02). Within 16 km of the site's point (31.0 N 7.0 W; the ksar is 13 km from it) they are earth-coloured blocks.
+  'unesco-444': { r: 16000, form: 'block', tint: ['#b58a64', '#a97f5b', '#bf9670', '#a3785a', '#b98f6b'] },
 };
 function bldStone() { return (APP.place && STONE_SITES[APP.place.id]) || null; }
 
@@ -6081,6 +6135,22 @@ function stoneApex(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
 /* fog in a film seen from the air: morning mist lying over the land, which still shows through (the 'fog' preset, 500 m visibility and a
    cloud deck 60 m up, turned the Tikal nature film white from end to end). The viewer's own 'fog' setting outside a film is unchanged. */
 WEATHER_PRESETS.mist = { cloud: 55, vis: 4000, wind: 1, gust: 2, precip: 0, hs: 0.3, kind: 'mixed', base: 40 };
+
+/* ---------- satellite tiles that are not pictures (picture check 2026-12-02) ----------
+   Where Esri World Imagery has no picture at a zoom (remote deserts and mountains: Uluru, Machu Picchu, Los Glaciares from z18), it answers
+   with a light-grey "Map data not yet available" tile (2,521 bytes, every pixel about 205 205 205). Drawn on the ground it made white
+   fields with faint writing next to the drone. Such a tile is not used: the coarser tile above it stays on screen. */
+const IMG_CHECK = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+function imgBlank(im) {
+  try {
+    if (!im || !IMG_CHECK) return false;
+    IMG_CHECK.width = IMG_CHECK.height = 16; const g = IMG_CHECK.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data, n = d.length / 4; let r = 0, gg = 0, b = 0, s = 0, s2 = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; const y = (d[i] + d[i + 1] + d[i + 2]) / 3; s += y; s2 += y * y; }
+    r /= n; gg /= n; b /= n; const m = s / n, sd = Math.sqrt(Math.max(0, s2 / n - m * m));
+    return m > 195 && m < 216 && Math.abs(r - gg) < 4 && Math.abs(gg - b) < 4 && sd < 12;
+  } catch { return false; }
+}
 
 window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, tourPaint, LONG, longPhotosReady, longPaint, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
