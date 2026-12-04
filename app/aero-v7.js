@@ -265,11 +265,12 @@ function terrainMaterial(tex) {
     Object.assign(sh.uniforms, TERRAIN_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTN; varying vec3 vTW; uniform float uCurv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTN = normal; vTW = position; transformed.y -= uCurv * dot(position.xz - cameraPosition.xz, position.xz - cameraPosition.xz);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vTN; varying vec3 vTW; uniform vec3 uSun; uniform float uRelief; uniform vec3 uTint; uniform vec4 uSeason; uniform vec2 uSnow; uniform float uWet, uWaterLevel, uUnder, uTime; uniform vec4 uCloud; uniform vec2 uCloudOff; uniform float uCloudShade; uniform vec4 uLamp, uLampDir; uniform float uLampI; uniform sampler2D uShTex; uniform vec4 uShRect; uniform float uShOn, uShN, uShG;
+      varying vec3 vTN; varying vec3 vTW; uniform float uSeaCut; uniform vec3 uSun; uniform float uRelief; uniform vec3 uTint; uniform vec4 uSeason; uniform vec2 uSnow; uniform float uWet, uWaterLevel, uUnder, uTime; uniform vec4 uCloud; uniform vec2 uCloudOff; uniform float uCloudShade; uniform vec4 uLamp, uLampDir; uniform float uLampI; uniform sampler2D uShTex; uniform vec4 uShRect; uniform float uShOn, uShN, uShG;
       float th(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1,0)), f.x), mix(th(i + vec2(0,1)), th(i + vec2(1,1)), f.x), f.y); }
       float cfbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * tn(p); p *= 2.03; a *= 0.5; } return s; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+      if (uSeaCut > 0.5 && vTW.y < 3.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); if (sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.85 && sg.r + sg.g + sg.b < 0.6) discard; }
       {
         vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
         float veg = smoothstep(0.02, 0.10, c.g - max(c.r, c.b) * 0.92) * smoothstep(0.02, 0.10, mx - mn);
@@ -532,7 +533,7 @@ const VEC = {
         if (maxX - minX > 600 || maxZ - minZ > 600 || (VEC.skip && VEC.skip(minX, maxX, minZ, maxZ))) continue;
         base -= 0.6; const y0 = base + mh, y1 = base + h + 0.6;
         const seed = Math.abs(Math.round(minX * 7 + maxZ * 13)) % 997;
-        if (stone) { const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2; if (Math.hypot(cx, cz) < stone.r && stoneBuilding(stone, outer, cx, cz, y0, y1, seed, P, N, U, C)) { t.buildings.push({ ring: outer, minX, maxX, minZ, maxZ, top: y1, base: y0 }); continue; } }
+        if (stone) { const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2; if (stoneNear(stone, cx, cz) && stoneBuilding(stone, outer, cx, cz, y0, y1, seed, P, N, U, C)) { t.buildings.push({ ring: outer, minX, maxX, minZ, maxZ, top: y1, base: y0 }); continue; } }
         const wall = col.set(h > 45 ? '#a9b8c4' : WALL_TINTS[seed % WALL_TINTS.length]).clone(), roof = col.set(ROOF_TINTS[seed % ROOF_TINTS.length]).clone();
         for (const r of rings) {
           let acc = 0;
@@ -575,12 +576,12 @@ const VEC = {
       if (f.type !== 3) continue; const cls = f.props.class || 'water'; if (!WATER_CLASSES.has(cls)) continue;
       for (const poly of polygonsOf(f.rings)) {
         const rings = poly.map(r => r.map(p => toXZ(wl.extent, p))); const outer = rings[0];
-        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : hs[Math.floor(hs.length * 0.3)] ?? 0;
+        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : lakeLevel(cls, rings, hs);
         let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9; for (const [x, z] of outer) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
         t.waterPolys.push({ rings, level, cls, minX, maxX, minZ, maxZ, tb: b });
         if (cls === 'ocean' || level < 0.6) continue;
         try {
-          const contour = outer.slice(0, -1).map(([x, z]) => new THREE.Vector2(x, z)), holes = rings.slice(1).map(r => r.slice(0, -1).map(([x, z]) => new THREE.Vector2(x, z)));
+          const cr = lakeClip(rings, b); if (!cr) continue; const contour = cr[0].map(([x, z]) => new THREE.Vector2(x, z)), holes = cr.slice(1).map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
           const tris = THREE.ShapeUtils.triangulateShape(contour, holes), all = contour.concat(...holes);
           for (const tri of tris) for (const k of [tri[0], tri[2], tri[1]]) { const v = all[k]; WP.push(v.x, level + 0.35, v.y); }
         } catch { }
@@ -1408,7 +1409,7 @@ function initRenderer() {
   sunLight = new THREE.DirectionalLight(0xffffff, 2); scene.add(sunLight, sunLight.target);
   hemi = new THREE.HemisphereLight(0xbcd8f0, 0x4a4136, 1.5); scene.add(hemi);
   FACADE = facadeTextures(); VEC.mat = BUILDING_MAT();
-  oceanMat = bindWater(makeWaterMaterial(true)); lakeMat = bindWater(makeWaterMaterial(false)); VEC.waterMat = lakeMat;
+  oceanMat = bindWater(makeWaterMaterial(true)); lakeMat = lakeFadeMat(bindWater(makeWaterMaterial(false))); VEC.waterMat = lakeMat;
   ocean = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800, 320, 320).rotateX(-Math.PI / 2), oceanMat); ocean.frustumCulled = false; ocean.renderOrder = 1;
   oceanFar = new THREE.Mesh(new THREE.RingGeometry(1350, 240000, 96, 1).rotateX(-Math.PI / 2), bindWater(makeWaterMaterial(false))); oceanFar.frustumCulled = false; oceanFar.renderOrder = 1;
   clouds = makeClouds(); rain = makeRain(Q.rain); snow = makeSnow(); blob = shadowBlob();
@@ -2663,7 +2664,7 @@ let FRAME_ERR = 0;
 function frame(now) {
   if (!TOUR.studio?.clock) requestAnimationFrame(frame);   // the Studio paces frames itself (see tourStudioClock)
   if (tourRecBusy()) return;   // frame by frame: the video encoder first catches up (2026-12-02)
-  const fx = tourFixedDt(), dtr = fx || Math.max(1e-3, (now - lastT) / 1000), dt = fx || Math.min(0.05, dtr); lastT = now;
+  const fx = tourFixedDt(), dtr = fx || Math.max(1e-3, (now - lastT) / 1000), dt = fx || Math.min(0.05, dtr); lastT = now; lakeFadeTick();
   APP.fps = lerp(APP.fps, 1 / dtr, 0.05);
   if (APP.state !== 'sim' || !APP.veh || !renderer) return;
   try { simFrame(dt, dtr); } catch (e) { APP.lastErr = String(e && e.stack || e); if (FRAME_ERR++ < 3) console.error('frame', e); }   // one bad frame must not stop the loop
@@ -6077,13 +6078,24 @@ const STONE_SITES = {
   // Aït-Ben-Haddou: the ksar's rammed-earth houses and kasbahs, and the villages of the Ounila valley, were blue-grey boxes with windows
   // (picture check 2026-12-02). Within 16 km of the site's point (31.0 N 7.0 W; the ksar is 13 km from it) they are earth-coloured blocks.
   'unesco-444': { r: 16000, form: 'block', tint: ['#b58a64', '#a97f5b', '#bf9670', '#a3785a', '#b98f6b'] },
+  // Machu Picchu: the citadel's Inca houses, temples and terraces were grey blocks of flats with windows (morning check 2026-12-03). Within
+  // 500 m of the citadel (13.16333 S 72.54556 W; the site's point is 2.7 km away, Aguas Calientes 2.3 km) they are granite blocks, walls
+  // without roofs or windows, at most 6 m high.
+  'unesco-274': { r: 500, at: [-13.16333, -72.54556], form: 'block', hMax: 6, tint: ['#a8a397', '#9d978b', '#b2ac9f', '#948e83', '#aaa498'] },
 };
 function bldStone() { return (APP.place && STONE_SITES[APP.place.id]) || null; }
+/* within the site: measured from its own point (at: [lat, lon]) when it has one, else from the place's point (the local origin) */
+function stoneNear(S, cx, cz) {
+  if (!S.at) return Math.hypot(cx, cz) < S.r;
+  const o = GEO.lat0 + ',' + GEO.lon0; if (S._o !== o) { S._xz = toLocal(S.at[0], S.at[1]); S._o = o; }
+  return Math.hypot(cx - S._xz[0], cz - S._xz[1]) < S.r;
+}
 
 /* one building of a stone site: its tiers (scaled copies of the footprint about its centre, vertical walls, a flat top) are pushed into
    P N U C (position, normal, uv, colour) only when all of it was made; false leaves the building to be drawn as usual */
 function stoneBuilding(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
   try {
+    if (S.hMax) y1 = Math.min(y1, y0 + S.hMax);
     const h = y1 - y0; if (!(h > 0.5) || outer.length < 4) return false;
     if (S.form === 'apex' && h >= (S.apexMin || 20)) return stoneApex(S, outer, cx, cz, y0, y1, seed, P, N, U, C);
     const tiers = [];
@@ -6145,12 +6157,85 @@ function imgBlank(im) {
   try {
     if (!im || !IMG_CHECK) return false;
     IMG_CHECK.width = IMG_CHECK.height = 16; const g = IMG_CHECK.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 16, 16);
-    const d = g.getImageData(0, 0, 16, 16).data, n = d.length / 4; let r = 0, gg = 0, b = 0, s = 0, s2 = 0;
-    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; const y = (d[i] + d[i + 1] + d[i + 2]) / 3; s += y; s2 += y * y; }
+    const d = g.getImageData(0, 0, 16, 16).data, n = d.length / 4; let r = 0, gg = 0, b = 0, s = 0, s2 = 0, mag = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; const y = (d[i] + d[i + 1] + d[i + 2]) / 3; s += y; s2 += y * y; if (d[i] > d[i + 1] + 25 && d[i + 2] > d[i + 1] + 5) mag++; }
     r /= n; gg /= n; b /= n; const m = s / n, sd = Math.sqrt(Math.max(0, s2 / n - m * m));
+    if (mag > n * 0.2) return true;                     // false-colour (infrared) picture: plants and lava magenta (Galápagos, 12-03)
     return m > 195 && m < 216 && Math.abs(r - gg) < 4 && Math.abs(gg - b) < 4 && sd < 12;
   } catch { return false; }
 }
+
+/* ---------- lakes in films (morning check 2026-12-03) ----------
+   A lake is drawn as a flat water surface only on the OpenStreetMap tiles loaded around the drone (about 1.5 km each way); beyond them the
+   satellite picture of the lake shows. Where the two differ in colour (the milky turquoise of Lago Argentino and Lake Louise, Þingvallavatn)
+   the edge of the loaded tiles was a straight-edged dark rectangle on the lake, and tiles kept from earlier in the flight were lighter
+   rectangles far out on it. In a film the water now fades into the satellite picture well before the edge of the loaded tiles, and
+   600–1200 m above the water it is left to the satellite picture; each tile's water is cut to its own square, so that two tiles never
+   lie on top of each other where they fade. Each tile's lake also stood at its own level, taken from the heights along its outline: where
+   the outline ran along the Perito Moreno glacier front or a hole in the elevation data, the water stood 3–38 m above the lake and crossed
+   the glacier in bands. A lake's level is now the middle height of the ground inside it — the lake surface in the elevation data, the same
+   on every tile of a flat lake. Rivers keep the level from their outline (they slope). Outside films the water does not fade. */
+function lakeLevel(cls, rings, hs) {
+  const p30 = hs[Math.floor(hs.length * 0.3)] ?? 0; if (cls === 'river' || cls === 'canal') return p30;
+  try {
+    const outer = rings[0]; let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (const [x, z] of outer) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; }
+    const st = Math.max(10, Math.sqrt((maxX - minX) * (maxZ - minZ) / 400)), ins = [];
+    for (let x = minX + st / 2; x < maxX; x += st) for (let z = minZ + st / 2; z < maxZ; z += st) {
+      if (!pointInRing(x, z, outer)) continue; let hole = false; for (let k = 1; k < rings.length && !hole; k++) hole = pointInRing(x, z, rings[k]); if (hole) continue;
+      const y = DEM.heightAt(x, z); if (y > -500) ins.push(y);                                  // far below is a hole in the elevation data
+    }
+    if (ins.length < 6) return p30;
+    ins.sort((a, b) => a - b); return ins[Math.floor(ins.length / 2)];
+  } catch { return p30; }
+}
+/* the lake's outline cut to the tile's square (Sutherland–Hodgman); islands wholly inside stay holes, others are left out (the island's
+   ground stands above the water anyway). Rings come back open (no repeated first point); null when nothing is left. */
+function lakeClip(rings, b) {
+  try {
+    const open = r => (r.length > 1 && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1]) ? r.slice(0, -1) : r.slice();
+    const edges = [[p => p[0] >= b.X0, (p, q) => cut(p, q, 0, b.X0)], [p => p[0] <= b.X1, (p, q) => cut(p, q, 0, b.X1)],
+                   [p => p[1] >= b.Z0, (p, q) => cut(p, q, 1, b.Z0)], [p => p[1] <= b.Z1, (p, q) => cut(p, q, 1, b.Z1)]];
+    function cut(p, q, a, v) { const t = (v - p[a]) / (q[a] - p[a]); return a === 0 ? [v, p[1] + t * (q[1] - p[1])] : [p[0] + t * (q[0] - p[0]), v]; }
+    let poly = open(rings[0]);
+    for (const [inside, inter] of edges) {
+      if (poly.length < 3) return null; const out = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length], pi = inside(p), qi = inside(q);
+        if (pi) { out.push(p); if (!qi) out.push(inter(p, q)); } else if (qi) out.push(inter(p, q));
+      }
+      poly = out;
+    }
+    if (poly.length < 3) return null;
+    const holes = rings.slice(1).map(open).filter(h => h.length >= 3 && h.every(([x, z]) => x > b.X0 && x < b.X1 && z > b.Z0 && z < b.Z1));
+    return [poly, ...holes];
+  } catch { return null; }
+}
+/* the lake water's fade (distance from the camera across the ground, then height above the water); x y z w = start, end, start, end */
+const LAKE_FADE = { value: null };
+function lakeFadeMat(m) {
+  try {
+    const fs = m.fragmentShader.replace('#include <common>', '#include <common>\n      uniform vec4 uLakeFade;')
+      .replace('gl_FragColor = vec4(c, 1.0);', 'float lakeA = (1.0 - smoothstep(uLakeFade.x, uLakeFade.y, length(vW.xz - cameraPosition.xz))) * (1.0 - smoothstep(uLakeFade.z, uLakeFade.w, cameraPosition.y - vW.y));\n        gl_FragColor = vec4(c, lakeA);');
+    if (!fs.includes('uniform vec4 uLakeFade') || !fs.includes('vec4(c, lakeA)')) return m;
+    LAKE_FADE.value = new THREE.Vector4(1e9, 2e9, 1e9, 2e9); m.uniforms.uLakeFade = LAKE_FADE; m.fragmentShader = fs; m.transparent = true;
+  } catch { }
+  return m;
+}
+function lakeFadeTick() {
+  if (TERRAIN_U.uSeaCut) TERRAIN_U.uSeaCut.value = TOUR.on && APP.oceanNear ? 1 : 0;
+  const v = LAKE_FADE.value; if (!v) return;
+  if (!TOUR.on) { if (v.x < 1e9) v.set(1e9, 2e9, 1e9, 2e9); return; }
+  const W = tileSize(VEC.z) * GEO.k * (VEC.radius >= 1 ? 1 : 0.5);          // the loaded tiles reach at least this far from the drone
+  v.set(0.45 * W, 0.9 * W, 600, 1200);
+}
+
+/* ---------- the sea in films (pre-publish check 2026-12-03) ----------
+   Offshore, the elevation data often stands 0.3–3 m above sea level (near Cape Point over a sixth of a tile). There the ground came through
+   the sea surface (0.25 m) with the satellite picture of deep water, nearly black, as dark blobs all over the sea; far out they made black
+   shelves at the horizon (Galápagos). In a film, near the sea, ground lower than 3 m whose picture is that dark blue-green of deep water is
+   not drawn, so the sea surface shows there. Beaches, surf, rocks, mangroves and dark roofs are other colours and stay. */
+TERRAIN_U.uSeaCut = { value: 0 };
 
 window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, tourPaint, LONG, longPhotosReady, longPaint, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
