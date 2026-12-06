@@ -3007,7 +3007,7 @@ const TOUR_ICON = { history: '◷', culture: '❖', nature: '❦', geography: '�
 const tourEase = u => u * u * (3 - 2 * u);
 /* The researched scripts are written in Traditional Chinese and English. Readers of Simplified Chinese get the Chinese text converted
    with a table that covers every character the scripts use (tools/t2s_map.json; the build reports a character it does not know). */
-const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
+const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
 function tourHans(s) {
   if (!s) return s;
   if (!tourHansMap) { const M = tourHansMap = new Map(), P = TOUR_T2S.p; for (let i = 0; i < P.length; i += 2) M.set(P[i], P[i + 1]); for (const o of [TOUR_T2S.w, TOUR_T2S.ph]) for (const [k, v] of Object.entries(o)) M.set(k, v); tourHansRe = new RegExp([...Object.keys(TOUR_T2S.ph), '[\\u3400-\\u9fff]'].join('|'), 'g'); }
@@ -3063,10 +3063,12 @@ function tourPlan(set, tour, p) {
   const pois = {}; for (const [k, v] of Object.entries(set.pois || {})) { const [x, z] = toLocal(v.lat, v.lon); pois[k] = { k, x, z, h: v.h || 0, base: v.base, agl: v.agl, zh: v.zh, en: v.en, lat: v.lat, lon: v.lon }; }   // base: an absolute height to measure from (a floor high in a tower)
   const here = { k: '_c', x: 0, z: 0, h: 0 }, P = k => pois[k] || here; let t0 = 0; const shots = [];
   for (const s of tour.shots) {
-    const A = P(s.at), B = s.to ? P(s.to) : null, path = s.path ? s.path.map(P) : null, room = A.agl != null || A.base != null, alt = Math.max(room ? 0.5 : 3, +s.alt || 120);   // room: a camera inside a flat high in a tower stands at eye height
+    const full = s.move === 'photo' ? photoIdx(s) : null;   // a whole-picture photo shot (93_long.js): the flight waits under it, at the next shot's first view
+    const A = full && !s.at ? shots[shots.length - 1]?.A || here : P(s.at), B = s.to ? P(s.to) : null, path = s.path ? s.path.map(P) : null, room = A.agl != null || A.base != null, alt = Math.max(room ? 0.5 : 3, +s.alt || 120);   // room: a camera inside a flat high in a tower stands at eye height
     const o = { t0, dur: +s.dur, move: s.move, A, B, path, alt, alt0: s.alt0 != null ? Math.max(2, +s.alt0) : null, dist: s.dist != null ? Math.max(room ? 0.5 : 8, +s.dist) : Math.max(60, alt * 1.6), dist0: s.dist0 != null ? Math.max(6, +s.dist0) : null,
       from: s.from != null ? +s.from : 180, arc: s.arc != null ? +s.arc : null, pitch: s.pitch != null ? clamp(+s.pitch, -90, 25) : null, time: s.time || tour.time || 'morning', weather: s.weather || tour.weather || 'few',
-      caps: s.caps || { zh: s.zh || [], en: s.en || [] }, lift: 0, prep: false, raw: s };
+      caps: s.caps || { zh: s.zh || [], en: s.en || [] }, lift: 0, prep: false, raw: s, full: full?.length ? full : null };
+    if (o.full) { o.move = 'orbit'; o.arc ??= 8; }
     if (o.move === 'reveal') { o.alt0 ??= Math.max(8, alt * 0.15); o.dist0 ??= Math.max(30, o.dist * 0.22); o.arc ??= 12; }
     if (o.move === 'push') o.dist0 ??= o.dist * 2.6; if (o.move === 'pull') o.dist0 ??= Math.max(20, o.dist / 2.6);
     if (o.move === 'rise') o.alt0 ??= Math.max(6, alt * 0.22); if (o.move === 'descend') o.alt0 ??= alt * 3;
@@ -3075,7 +3077,8 @@ function tourPlan(set, tour, p) {
     shots.push(o); t0 += o.dur;
   }
   const drama = (['drama', 'estate', 'listing', 'sports', 'long'].includes(tour.theme) || /^works-/.test(tour.theme || '')) && set.drama ? set.drama : null;   // the residence, match and public-works series and the long editions run on the drama engine
-  shots.forEach((s, i) => { const q = shots[i - 1]; s.envCut = drama ? !!s.raw.dip : !!q && (q.time !== s.time || q.weather !== s.weather); if (drama && s.raw.fpv) s.move = 'orbit'; });
+  shots.forEach((s, i) => { const q = shots[i - 1]; s.envCut = drama ? !!s.raw.dip : !!q && (q.time !== s.time || q.weather !== s.weather); if (drama && s.raw.fpv) s.move = 'orbit';
+    if (s.full || q?.full) s.envCut = i > 0; s.nextS = shots[i + 1] || null; });   // into and out of a whole-picture photo: through black
   return { place: p, set, id: tour.id, theme: tour.theme || 'overview', title: tour.title, tagline: tour.tagline, titleEn: tour.titleEn || tourTxtEn(tour.title), taglineEn: tour.taglineEn || tourTxtEn(tour.tagline), season: tour.season || 'today', shots, dur: t0, auto: !!set.auto,
     hasEn: shots.some(s => s.caps.en?.length), credit: set.credit || null, langs: set.langs || ['zh', 'en'], drama, long: tour.theme === 'long' };
 }
@@ -3091,6 +3094,7 @@ function tourAlong(s, f, o) { const pts = s.poly, l = clamp(f, 0, 1) * s.polyL; 
 const _tp = { x: 0, z: 0 }, _tq = { x: 0, z: 0 };
 /* camera position (x, y, z), the bearing it looks along and its tilt for shot s at progress u (0…1) */
 function tourPose(s, u, o) {
+  if (s.full && s.nextS && !s.nextS.full) return tourPose(s.nextS, 0, o);   // under a whole-picture photo the camera already waits at the next view (its tiles load)
   const cam = s.raw?.cam, P0 = s.raw?.play, cf = cam && P0 && DRAMA.cams?.[P0.id];   // a match film's camera that follows the play (86_sports.js sportCam)
   if (cf) { const t = lerp(P0.t[0], P0.t[1], P0.ease ? tourEase(u) : u); cf(t, cam, u, o); o.look = true; o.yaw = null; o.pitch = null; return o; }
   let A = s.A; const P = s.raw?.play, ch = s.raw?.chase != null && P && DRAMA.chase?.[P.id];   // a chase shot: the subject is a marker of the play, moving with it (chase: seconds to look ahead)
@@ -3112,7 +3116,7 @@ function tourSight(x, y, z, tx, ty, tz, soft) {   // is the line from the camera
   for (let i = 1; i < 14; i++) { const f = i / 14; if (DEM.heightAt(lerp(x, tx, f), lerp(z, tz, f)) > lerp(y, ty, f) - (soft ? 2 * (1 - f) : 2)) return false; } return true;
 }
 function tourPrepShot(s) {   // once per shot, when its terrain heights are known: raise the camera if a ridge would hide the subject
-  s.prep = true; s.lift = 0; if (s.raw?.cam || !['orbit', 'reveal', 'push', 'pull', 'track', 'rise', 'descend'].includes(s.move)) return;
+  s.prep = true; s.lift = 0; if (s.full || s.raw?.cam || !['orbit', 'reveal', 'push', 'pull', 'track', 'rise', 'descend'].includes(s.move)) return;
   const o = {}; for (const lift of [0, 15, 35, 70, 120, 200, 320, 500, 800]) { let ok = true; for (const u of [0.15, 0.5, 1]) { tourPose(s, u, o); if (!tourSight(o.x, Math.max(o.y + lift, tourTerr(o.x, o.z) + 4), o.z, o.tx, o.ty, o.tz, !!s.raw?.play)) { ok = false; break; } } if (ok) { s.lift = lift; return; } }
   s.lift = 800;
 }
@@ -3143,6 +3147,7 @@ async function startTour(p, ref, opts = {}) {
   if (!tour) { toast(t('tour.none')); return; }
   AUDIO.start(); tourBind();
   const plan = tourPlan(set, tour, p), v = APP.veh; if (plan.route) routeStart(plan); if (plan.drama) dramaStart(plan); if (plan.long) longStart(plan);
+  if (!plan.route) { for (const s of plan.shots) for (const i of s.full || (Number.isInteger(s.raw?.photo) ? [s.raw.photo] : [])) longImg(plan.set.photos?.[i], !!s.full); if (cwaWants(tour, p)) cwaLoad(); }   // photos and the cloud image start loading (93_long.js)
   const R = TOUR.run = { plan, t: 0, playing: false, i: -1, cap: '', capK: '', y: 0, cut: true, ended: false, uiT: 0, ready: false, rec: !!opts.record, from: clamp(+opts.from || 0, 0, plan.dur - 5), pose: {}, tmp: {},
     saved: { time: SET.timeMode, season: SET.season, wx: SET.wxMode, fish: SET.fisheye, zoom: APP.zoom, cam: APP.cam, pos: v.pos.clone(), heading: v.heading, paused: APP.paused, started: APP.started, sunMin: APP.sun.min, sunDate: APP.sun.date, live: APP.live } };
   TOUR.on = true; document.body.dataset.tour = plan.theme; APP.paused = true; SET.fisheye = false; APP.cam = 'chase'; APP.zoom = SET.fov / (plan.route ? ROUTE_FOV[plan.view][plan.route.mode] : TOUR_FOV); applyFov(); $('#startOverlay').hidden = true;
@@ -3304,6 +3309,8 @@ function tourCapLabel() {
 }
 function tourCredits(plan) {
   const L = [t('tour.cr.image'), t('tour.cr.text', { src: plan.credit || t('tour.cr.sources', { n: plan.set.sources?.length || 0 }) }), t('tour.cr.music'), 'AERO Explorer v7 · kuonanhong.github.io/AERO_Explorer'].concat(/^works-/.test(plan.theme || '') ? [(isZh() ? '馬蓋先創意工程學院' : 'MacGyver Creative Engineering Academy') + ' · kuonanhong.github.io/macgyver-academy'] : []);   // the public-works films also point to the MacGyver Academy
+  const pl = !plan.route && plan.place, tw = pl && thudTW(+pl.lat, +pl.lon), cl = !plan.route && plan.shots.some((s, i) => s.raw?.cloud || plan.cloudAt === i);   // Taiwan: the topographic map in the locator, the cloud card (91_tourhud.js, 93_long.js)
+  if (tw || cl) L.splice(1, 0, isZh() ? [tw && '地形圖：臺灣通用電子地圖 © 內政部國土測繪中心', cl && '衛星雲圖：交通部中央氣象署'].filter(Boolean).join('・') + '（政府資料開放授權條款）' : [tw && 'Topographic map: Taiwan e-Map © National Land Surveying and Mapping Center', cl && 'cloud image: Central Weather Administration'].filter(Boolean).join(' · ') + ' (Open Government Data License)');
   const a = plan.route ? plan.route.note : plan.set.airspace, air = a ? tourTxt({ 'zh-Hant': a.zh, en: a.en, ...(a[I18N.lang] ? { [I18N.lang]: a[I18N.lang] } : {}) }) : t('tour.c.fly1'); return { head: t('tour.cr.head'), lines: L, air };
 }
 function tourOverlay(show) {
@@ -3407,10 +3414,11 @@ function tourWrap(g, text, maxW) {
 function tourPaint(R) {   // compose one frame of the recording on a 2D canvas
   const rec = TOUR.rec, g = rec.g, W = rec.w, H = rec.h, src = renderer.domElement, sw = src.width, sh = src.height, k = Math.max(W / sw, H / sh), plan = R.plan, F = '"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans",system-ui,sans-serif';
   g.globalAlpha = 1; g.drawImage(src, (sw - W / k) / 2, (sh - H / k) / 2, W / k, H / k, 0, 0, W, H);
+  if (!plan.route) try { photoFullPaint(g, W, H, R, F); } catch (e) { APP.lastErr = 'photo: ' + (e?.stack || e); }   // a whole-picture photo (93_long.js)
   if (plan.route) routePaint(g, W, H, R);
   if (plan.drama) dramaPaint(g, W, H, R, F);
   if (!plan.route) try { thudPaint(g, W, H, R, false); } catch (e) { APP.lastErr = 'hud: ' + (e?.stack || e); }
-  if (plan.long) try { longPaint(g, W, H, R, F); } catch (e) { APP.lastErr = 'long: ' + (e?.stack || e); }   // chapter and photo cards (93_long.js)   // the film goes on without the panels rather than stop   // continent and country, satellite inset, flight path, instruments (91_tourhud.js)
+  if (!plan.route) try { longPaint(g, W, H, R, F); } catch (e) { APP.lastErr = 'long: ' + (e?.stack || e); }   // chapter and photo cards (93_long.js)   // the film goes on without the panels rather than stop   // continent and country, satellite inset, flight path, instruments (91_tourhud.js)
   const text = (s, x, y, a, font, align = 'center', col = '#fff') => { g.globalAlpha = a; g.font = font; g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = Math.max(2, H / 240); g.strokeStyle = 'rgba(0,0,0,.72)'; g.strokeText(s, x, y); g.fillStyle = col; g.fillText(s, x, y); };
   g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = H / 90;
   if (R.titleA > 0.01) { const a = R.titleA; text(tourKicker(plan), W / 2, H * 0.31, a, `600 ${H * 0.03}px ${F}`, 'center', '#f0c879'); g.font = `700 ${H * 0.066}px ${F}`; const ls = tourWrap(g, tourTxt(plan.title), W * 0.86); ls.forEach((l, j) => text(l, W / 2, H * 0.40 + j * H * 0.082, a, `700 ${H * 0.066}px ${F}`)); g.font = `400 ${H * 0.032}px ${F}`; tourWrap(g, tourTxt(plan.tagline), W * 0.8).forEach((l, j) => text(l, W / 2, H * 0.40 + ls.length * H * 0.082 + H * 0.012 + j * H * 0.045, a, `400 ${H * 0.032}px ${F}`)); }
@@ -3418,7 +3426,7 @@ function tourPaint(R) {   // compose one frame of the recording on a 2D canvas
   if (R.cap && R.capA > 0.01) { g.font = `600 ${H * 0.047}px ${F}`; const ls = tourWrap(g, R.cap, W * 0.86), lh = H * 0.062, y0 = H * 0.905 - up - (ls.length - 1) * lh; ls.forEach((l, j) => text(l, W / 2, y0 + j * lh, R.capA, `600 ${H * 0.047}px ${F}`)); }
   if (two && R.cap2A > 0.01) { let em = H * 0.033; g.font = `500 ${em}px ${F}`; const w = g.measureText(R.cap2).width; if (w > W * 0.9) em *= W * 0.9 / w; text(R.cap2, W / 2, H * 0.918, R.cap2A, `500 ${em}px ${F}`); }
   if (R.credA > 0.01) { const cr = rec.cred ||= tourCredits(plan), a = R.credA, x = W * 0.045; let y = H * 0.1; text(cr.head, x, y, a, `700 ${H * 0.03}px ${F}`, 'left', '#f0c879'); y += H * 0.045; g.font = `400 ${H * 0.0235}px ${F}`; for (const l of [...cr.lines, cr.air]) for (const ll of tourWrap(g, l, W * 0.62)) { text(ll, x, y, a, `400 ${H * 0.0235}px ${F}`, 'left'); y += H * 0.034; } }
-  g.shadowBlur = 0; text(t('tour.sim'), W * 0.012, H * 0.975, 0.78, `500 ${H * 0.019}px ${F}`, 'left'); text('Esri World Imagery · AWS Terrain Tiles · © OpenStreetMap', W * 0.988, H * 0.975, 0.78, `400 ${H * 0.017}px ${F}`, 'right');
+  g.shadowBlur = 0; text(t('tour.sim'), W * 0.012, H * 0.975, 0.78, `500 ${H * 0.019}px ${F}`, 'left'); text('Esri World Imagery · AWS Terrain Tiles · © OpenStreetMap' + (!plan.route && plan.place && thudTW(+plan.place.lat, +plan.place.lon) ? ' · 地形圖 © 內政部國土測繪中心' : ''), W * 0.988, H * 0.975, 0.78, `400 ${H * 0.017}px ${F}`, 'right');
   if (R.fade > 0.003) { g.globalAlpha = R.fade; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); } g.globalAlpha = 1;
 }
 function tourAfterRender() { const R = TOUR.run, rec = TOUR.rec; if (R && rec?.on) { if (!R.warm) tourPaint(R); else { const g = rec.g; g.fillStyle = '#000'; g.fillRect(0, 0, rec.w, rec.h); }
@@ -3708,8 +3716,10 @@ async function tourStudioNext() {
     const p = PLACE_BY_ID.get(job.place); if (!p) throw new Error('unknown place ' + job.place);
     if (job.long) {   // a long edition (YouTube only): its own script file, not listed on the site (93_long.js)
       const set = await fetchJSON('data/tours_long/' + job.long, { timeout: 30000 }), tour = set.tours.find(x => x.id === job.tour) || set.tours[0];
-      await longPhotosReady(set); await startTour(p, { set, tour }, ropts); if (!TOUR.on) throw new Error('long tour did not start'); return;
+      await longPhotosReady(set, 25000, tour); await cwaReady(tour, p); await startTour(p, { set, tour }, ropts); if (!TOUR.on) throw new Error('long tour did not start'); return;
     }
+    { const set = await tourSetOf(p).catch(() => null), tour = set?.tours?.find(x => x.id === job.tour);   // photos and the cloud image of a five-minute film, before it starts (93_long.js)
+      if (tour && set.photos?.length && longPhotoUse(set, tour).card.length + longPhotoUse(set, tour).full.length) await longPhotosReady(set, 25000, tour); if (tour) await cwaReady(tour, p); }
     await startTour(p, job.tour, { record: true, w: job.w || S.opts.w, h: job.h || S.opts.h, bps: job.bps || S.opts.bps, fps: S.opts.fps, fixed: !!S.opts.fixed && !job.rescore, from: S.opts.from, prewarm: S.opts.prewarm !== false, name: job.name, rescore: !!job.rescore, done: async res => { await S.post('/studio/done', { job, result: res }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); } });
     if (!TOUR.on) throw new Error('tour did not start');
   } catch (e) { await S.post('/studio/done', { job, result: { error: String(e.message || e) } }); if (TOUR.on) tourExit(true); setTimeout(tourStudioNext, 800); }
@@ -5390,11 +5400,16 @@ const THUD = { mode: THUD_MODES.includes(thudLS) ? thudLS : thudLS === '0' ? 'of
 const THUD_RED = '#ff3b30', THUD_F = '"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans",system-ui,sans-serif';
 const thudMX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
 const thudMY = (lat, z) => (1 - Math.log(Math.tan(Math.PI / 4 + clamp(lat, -85, 85) * rad / 2)) / Math.PI) / 2 * 256 * 2 ** z;
-function thudTile(z, x, y) {
-  const n = 2 ** z; if (y < 0 || y >= n) return null; x = ((x % n) + n) % n; const k = z + '/' + x + '/' + y; let im = THUD.tiles.get(k);
-  if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.src = IMG_URL(z, x, y); THUD.tiles.set(k, im); if (THUD.tiles.size > 600) THUD.tiles.delete(THUD.tiles.keys().next().value); }
+function thudTile(z, x, y, topo) {
+  const n = 2 ** z; if (y < 0 || y >= n) return null; x = ((x % n) + n) % n; const k = (topo ? 't' : '') + z + '/' + x + '/' + y; let im = THUD.tiles.get(k);
+  if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.src = topo ? THUD_TOPO(z, x, y) : IMG_URL(z, x, y); THUD.tiles.set(k, im); if (THUD.tiles.size > 900) THUD.tiles.delete(THUD.tiles.keys().next().value); }
   return im.complete && im.naturalWidth ? im : null;
 }
+/* Taiwan (2026-12-06): the locator turns between the satellite picture and the topographic map of the National Land Surveying and Mapping
+   Center (臺灣通用電子地圖, contours and names; open data, 政府資料開放授權條款), about 11 s each with a one-second cross-fade */
+const THUD_TOPO = (z, x, y) => `https://wmts.nlsc.gov.tw/wmts/EMAP5_OPENDATA/default/GoogleMapsCompatible/${z}/${y}/${x}`;
+const thudTW = (lat, lon) => lat > 21.5 && lat < 26.6 && lon > 118 && lon < 122.5;
+function thudTopoMix(R, lat, lon) { if (!thudTW(lat, lon)) return 0; const ph = ((R.t || 0) % 24 + 24) % 24; return clamp(Math.min(ph - 10.5, 23.5 - ph), 0, 1); }
 // the place's continent and country (from data/tours/index.json, written by the build from the ISO country of the place)
 function thudGeo(plan) { const e = TOUR.idx?.places?.[plan.place?.id]; return e?.geo || null; }
 
@@ -5472,7 +5487,7 @@ function thudSpeed(R) {
 function thudPaint(g, W, H, R, dom) {
   const plan = R.plan; if (plan.route || !plan.place) return; if (dom && !THUD.on) return; const mini = !dom || THUD.mode === 'mini';
   const Hd = R.hud || thudPrep(R); if (!Hd.ready) return;
-  const a = clamp(1 - Math.max(R.titleA || 0, R.credA || 0) * 1.15, 0, 1) * (1 - (R.fade || 0) * 0.6); if (a < 0.02) return;
+  const a = clamp(1 - Math.max(R.titleA || 0, R.credA || 0) * 1.15, 0, 1) * (1 - (R.fade || 0) * 0.6) * (1 - photoFullA(R)); if (a < 0.02) return;   // none over a whole-picture photo (93_long.js)
   const U = dom ? (W < H ? W * 1.15 : Math.min(H * 1.35, W * 0.5625)) : H, pad = U * 0.022, zh = isZh() || !dom, en = I18N.lang !== 'en';   // the recording is Chinese with English below
   const cam = camera.position, [lat, lon] = toLatLon(cam.x, cam.z), gnd = Math.max(DEM.heightAt(cam.x, cam.z), 0), agl = Math.max(0, cam.y - gnd), hdg = ((-camera.rotation.y * deg) % 360 + 360) % 360;
   const now = R.t; Hd.spd = R.manual ? (APP.veh?.vel?.length() || 0) : thudSpeed(R);   // flown by the viewer: the drone's own speed
@@ -5539,7 +5554,7 @@ function thudPaint(g, W, H, R, dom) {
   // 3. satellite locator, top right: north up, the drone in the middle, its heading as a wedge
   const S = U * (mini ? 0.18 : 0.24), ex2 = U * (mini ? 0.042 : 0.05), x1 = W - pad - S, y1 = pad, span = clamp(Math.max(600, agl * 4), 400, 30000);
   panel(x1 - U * 0.006, y1 - U * 0.006, S + U * 0.012, S + ex2, U * 0.012);
-  thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt);
+  thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, thudTopoMix(R, lat, lon));
   txt(`${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'E' : 'W'}`, x1 + S / 2, y1 + S + ex2 * 0.44, `700 ${U * 0.02 * q}px ${THUD_F}`, '#fff', 'center');
 
   // 4. the flight, below: the shot being flown in red, the shots already flown as a thin dashed line; the rest is not drawn, so passes that
@@ -5574,14 +5589,20 @@ function thudPaint(g, W, H, R, dom) {
 }
 
 /* the satellite inset: north up, the camera in the middle with its heading as a red wedge, magnetic north, a scale bar (on place and route films) */
-function thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt) {
+function thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, topo = 0) {
   const mpp = 156543.03 * Math.cos(lat * rad), zf = clamp(Math.log2(mpp * S / span), 3, 17.4), z = Math.round(zf), k = 2 ** (zf - z);
   g.save(); try {
     g.beginPath(); g.rect(x1, y1, S, S); g.clip(); g.fillStyle = '#16324a'; g.fillRect(x1, y1, S, S);
     const cx = thudMX(lon, z), cy = thudMY(lat, z), half = S / 2 / k;
-    for (let ty = Math.floor((cy - half) / 256); ty <= Math.floor((cy + half) / 256); ty++) for (let tx = Math.floor((cx - half) / 256); tx <= Math.floor((cx + half) / 256); tx++) {
-      const im = thudTile(z, tx, ty); if (im) g.drawImage(im, x1 + S / 2 + (tx * 256 - cx) * k, y1 + S / 2 + (ty * 256 - cy) * k, 256 * k + 0.6, 256 * k + 0.6);
+    let drawn = 0;   // topographic tiles drawn (none loaded yet, or refused: the label stays 衛星影像)
+    for (const [tp, al] of [[false, 1], [true, topo]]) {   // the satellite picture, then (Taiwan) the topographic map faded in over it
+      if (al < 0.01) continue; g.globalAlpha = a * al;
+      for (let ty = Math.floor((cy - half) / 256); ty <= Math.floor((cy + half) / 256); ty++) for (let tx = Math.floor((cx - half) / 256); tx <= Math.floor((cx + half) / 256); tx++) {
+        const im = thudTile(z, tx, ty, tp); if (im) { g.drawImage(im, x1 + S / 2 + (tx * 256 - cx) * k, y1 + S / 2 + (ty * 256 - cy) * k, 256 * k + 0.6, 256 * k + 0.6); if (tp) drawn++; }
+      }
     }
+    if (!drawn) topo = 0;
+    g.globalAlpha = a;
     const mx = x1 + S / 2, my = y1 + S / 2, r = S * 0.11; g.globalAlpha = a * 0.9; g.fillStyle = 'rgba(255,59,48,.35)'; g.beginPath(); g.moveTo(mx, my);
     g.arc(mx, my, S * 0.42, (hdg - 90 - 32) * rad, (hdg - 90 + 32) * rad); g.closePath(); g.fill(); g.globalAlpha = a;
     g.fillStyle = THUD_RED; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, U / 400); g.beginPath(); g.arc(mx, my, r * 0.35, 0, Math.PI * 2); g.fill(); g.stroke();
@@ -5593,6 +5614,9 @@ function thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt) {
     }
     const bar = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(m => m / (span / S) > S * 0.22) || 50000, bw = bar / (span / S);
     g.fillStyle = '#fff'; g.fillRect(x1 + U * 0.012, y1 + S - U * 0.018, bw, Math.max(2, U / 300)); txt(bar >= 1000 ? bar / 1000 + ' km' : bar + ' m', x1 + U * 0.012 + bw + U * 0.008, y1 + S - U * 0.017, `600 ${U * 0.016 * q}px ${THUD_F}`);
+    if (thudTW(lat, lon)) for (const [label, al] of [[zh ? '衛星影像' : 'Satellite', 1 - topo], [zh ? '地形圖' : 'Topo map', topo]]) {   // which picture this is (the map's credit: the film's footer, and on the screen the page's credits)
+      if (al < 0.02) continue; g.globalAlpha = a * al; txt(label, x1 + S - U * 0.01, y1 + S - U * 0.04, `700 ${U * 0.017 * q}px ${THUD_F}`, '#fff', 'right');   // bottom right, above the scale; clear of N and the magnetic north
+    }
   } finally { g.restore(); g.globalAlpha = a; }
 }
 
@@ -5668,7 +5692,10 @@ function thudDom(R) {
   const tour = $('#tour'); if (!tour) return; let c = $('#thudCv');
   if (!c) { c = document.createElement('canvas'); c.id = 'thudCv'; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; tour.insertBefore(c, $('#tourTitle')); }
   const w = tour.clientWidth, h = tour.clientHeight, k = Math.min(2, devicePixelRatio || 1); if (c.width !== Math.round(w * k) || c.height !== Math.round(h * k)) { c.width = Math.round(w * k); c.height = Math.round(h * k); }
-  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const show = THUD.on && !R.plan.route; if (show) try { thudPaint(g, c.width, c.height, R, true); } catch (e) { APP.lastErr = 'hud: ' + (e?.stack || e); }
+  const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); const show = THUD.on && !R.plan.route;
+  if (!R.manual && !R.plan.route) try { photoFullPaint(g, c.width, c.height, R, THUD_F); } catch (e) { APP.lastErr = 'photo: ' + (e?.stack || e); }   // whole-picture photos (93_long.js), under the captions
+  if (show) try { thudPaint(g, c.width, c.height, R, true); } catch (e) { APP.lastErr = 'hud: ' + (e?.stack || e); }
+  if (!R.manual && !R.plan.route) try { longPaint(g, c.width, c.height, R, THUD_F); } catch (e) { APP.lastErr = 'cards: ' + (e?.stack || e); }   // photo and cloud cards
   for (const side of ['L', 'R']) {   // tap a side to fold it into a tab, tap the tab to open it again
     let b = $('#thud' + side); if (!b) { b = document.createElement('button'); b.id = 'thud' + side; b.type = 'button'; b.style.cssText = 'position:absolute;background:transparent;border:0;padding:0;margin:0;pointer-events:auto;cursor:pointer;z-index:3'; b.onclick = e => { e.stopPropagation(); THUD['hide' + side] = !THUD['hide' + side]; LS.set('aero7:thud' + side, THUD['hide' + side] ? '1' : '0'); thudDom(TOUR.run); }; tour.insertBefore(b, $('#tourTitle')); }
     const r = show && THUD.rect[side]; b.hidden = !r; if (r) { const s = `left:${r[0] / k}px;top:${r[1] / k}px;width:${r[2] / k}px;height:${r[3] / k}px`; if (b.dataset.at !== s) { b.dataset.at = s; b.style.left = r[0] / k + 'px'; b.style.top = r[1] / k + 'px'; b.style.width = r[2] / k + 'px'; b.style.height = r[3] / k + 'px'; } b.title = side === 'L' ? (THUD.hideL ? '展開儀表 Show gauges' : '收起儀表 Hide gauges') : (THUD.hideR ? '展開地圖 Show maps' : '收起地圖 Hide maps'); }
@@ -6012,28 +6039,56 @@ async function scoreRescore(R, opts) {
    does not list: the GitHub site keeps the five-minute films, the long ones are recorded by the Studio (studio.py --long) for YouTube.
    It runs on the light & drama engine, so every shot may carry an exact date and time (seasons: foliage, snow and the sun follow the
    real date), time1 (the sun moves through the shot: a time-lapse), fx (sea of clouds, cloud deck, snow…) and fov (a long lens or a
-   slow zoom, for slow-motion close views). Two things are its own:
+   slow zoom, for slow-motion close views). Its own:
      chapter {zh, en}  a chapter card over the first seconds of the shot (the same chapters are listed in the YouTube description)
+   Photos, in any film (long or five-minute, 2026-12-06: where the aerial view is not the subject — a museum's objects, a zoo's animals,
+   the species of a wetland — a real photo carries the shot):
      photo  <index>    a real photo from Wikimedia Commons (photos[i]: species or feature confirmed on its file page), shown as a card
-                       with its name and the photographer, licence and source on the picture, as the licences require */
+                       beside the aerial view, with its name and the photographer, licence and source on the picture, as the licences require
+     move "photo", photos [i, j, …]   the photos fill the picture, one after another (slow push-in, cross-fades), fading through black
+                       from and back to the flight; the captions run over them; each photo's credit is on it. Which layout (the user's choice,
+                       2026-12-06 「自動分」): animals, plants, landscapes fill the frame; a photo of kind map / object / document / art is shown
+                       whole on a blurred copy of itself (fit). A shot's fit: true or false overrides it for all its photos. fit: true shows each photo whole
+                       on a blurred copy of itself (objects, documents, paintings) instead of filling the frame (animals, plants, landscapes).
+   Weather from space (Taiwan): a card with the latest satellite cloud image of the Central Weather Administration (open data,
+   政府資料開放授權條款), its real observation time and the place marked on it — in a long film over Taiwan once, early in the film, and in
+   any shot that asks for it (cloud: true). */
 TOUR_ICON.long = '◈';
 SCORE_SET.long = SCORE_SET.nature || SCORE_SET.overview;
-const LONG = { img: new Map() };
-function longImg(ph) {
-  const src = ph && (ph.img || ph.orig); if (!src) return null; let im = LONG.img.get(src);
+const LONG = { img: new Map(), blur: new Map() };
+function longImg(ph, big) {
+  const src = ph && (big && ph.big || ph.img || ph.orig); if (!src) return null; let im = LONG.img.get(src);
   if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.decoding = 'async'; im.onerror = () => { if (ph.orig && im.src !== ph.orig) im.src = ph.orig; }; im.src = src; LONG.img.set(src, im); }   // a missing thumbnail size: the original file
   return im.complete && im.naturalWidth ? im : null;
 }
-function longStart(plan) { for (const ph of plan.set.photos || []) longImg(ph); let n = 0; for (const s of plan.shots) if (s.raw?.chapter) s.chapterN = ++n; plan.chapters = n; }
-async function longPhotosReady(set, ms = 25000) {   // the Studio waits (a little) for the photo cards before it starts, so none is missing in the film
-  for (const ph of set.photos || []) longImg(ph);
-  const t0 = performance.now(); while (performance.now() - t0 < ms) { if ((set.photos || []).every(ph => { const im = LONG.img.get(ph.img || ph.orig); return !im || (im.complete && (im.naturalWidth || im.src === ph.orig || !ph.orig)); })) return; await sleep(250); }
+/* which photos a film shows, and at what size: whole-picture photos at 1920 px, cards at 960 px */
+function longPhotoUse(set, tour) {
+  const card = new Set(), full = new Set();
+  for (const s of (tour ? [tour] : set.tours || []).flatMap(t => t.shots || [])) { if (s.move === 'photo') for (const i of photoIdx(s)) full.add(i); else if (Number.isInteger(s.photo)) card.add(s.photo); }
+  return { card: [...card], full: [...full] };
+}
+function photoIdx(raw) { return Array.isArray(raw?.photos) ? raw.photos.filter(Number.isInteger) : Number.isInteger(raw?.photo) ? [raw.photo] : []; }
+function longStart(plan) { for (const ph of plan.set.photos || []) longImg(ph); let n = 0; for (const s of plan.shots) if (s.raw?.chapter) s.chapterN = ++n; plan.chapters = n; plan.cloudAt = cwaAuto(plan); }
+async function longPhotosReady(set, ms = 25000, tour = null) {   // the Studio waits (a little) for the photos before it starts, so none is missing in the film
+  const u = longPhotoUse(set, tour), P = set.photos || [], want = [...u.card.map(i => [P[i], false]), ...u.full.map(i => [P[i], true])].filter(x => x[0]);
+  if (!want.length) for (const ph of P) want.push([ph, false]);
+  for (const [ph, big] of want) longImg(ph, big);
+  const t0 = performance.now(); while (performance.now() - t0 < ms) { if (want.every(([ph, big]) => { const im = LONG.img.get(big && ph.big || ph.img || ph.orig); return !im || (im.complete && (im.naturalWidth || im.src === ph.orig || !ph.orig)); })) return; await sleep(250); }
 }
 function longCard(g, x, y, w, h, r, a) { g.globalAlpha = a; g.fillStyle = 'rgba(8,12,16,.72)'; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); }
+function longCredit(ph) { return [`${['map', 'document', 'art'].includes(ph.kind) ? '圖 Image' : '攝影 Photo'}: ${ph.author}`, `${ph.license} · Wikimedia Commons`]; }
+function longLines(g, H, F, ph, iw) {   // name, scientific/English name, where it was taken (when not here), credit — the credit in full, on two lines when needed
+  const cf = `400 ${H * 0.0165}px ${F}`, cc = 'rgba(255,255,255,.78)', [by, lic] = longCredit(ph); g.font = cf;
+  const credit = g.measureText(`${by} · ${lic}`).width <= iw ? [[`${by} · ${lic}`, cf, cc]] : [[by, cf, cc], [lic, cf, cc]], wh = ph.where ? [ph.where.zh, ph.where.en].filter(Boolean).join(' · ') : '';
+  return [[ph.zh || '', `700 ${H * 0.027}px ${F}`, '#fff'], [ph.sci ? `${ph.sci} · ${ph.en || ''}` : ph.en || '', `${ph.sci ? 'italic ' : ''}400 ${H * 0.02}px ${F}`, 'rgba(255,255,255,.9)'], [wh, `500 ${H * 0.018}px ${F}`, '#f0c879'], ...credit].filter(l => l[0]);
+}
+function longText(g, lines, x, y, lh, iw) { g.textAlign = 'left'; g.textBaseline = 'middle'; let ty = y; for (const [txt, font, col] of lines) { g.font = font; g.fillStyle = col; let t = txt; while (g.measureText(t).width > iw && t.length > 4) t = t.slice(0, -2) + '…'; g.fillText(t, x, ty); ty += lh; } return ty; }
+/* chapter cards (long films), photo cards and the cloud card (any film), drawn over the picture after the instruments */
 function longPaint(g, W, H, R, F) {
-  const plan = R.plan, s = plan.shots[R.i]; if (!plan.long || !s) return;
+  const plan = R.plan, s = plan.shots[R.i]; if (!s || plan.route) return;
   const raw = s.raw || {}, since = R.t - s.t0, left = s.t0 + s.dur - R.t; g.save(); g.shadowBlur = 0; g.textBaseline = 'middle';
-  if (raw.chapter && R.i > 0) {   // chapter card: centre, the first seconds of the shot
+  try {
+  if (plan.long && raw.chapter && R.i > 0) {   // chapter card: centre, the first seconds of the shot
     const a = clamp(Math.min((since - 0.5) / 0.6, (6.5 - since) / 0.7), 0, 1);
     if (a > 0.01) {
       const kick = `第 ${s.chapterN} 章 · Chapter ${s.chapterN}`, zh = raw.chapter.zh || '', en = raw.chapter.en || '';
@@ -6044,22 +6099,101 @@ function longPaint(g, W, H, R, F) {
       g.fillStyle = 'rgba(255,255,255,.88)'; g.font = `500 ${H * 0.03}px ${F}`; g.fillText(en, W / 2, y + h * 0.82);
     }
   }
-  const ph = raw.photo != null ? plan.set.photos?.[raw.photo] : null, im = ph && longImg(ph);
+  const ph = !s.full && Number.isInteger(raw.photo) ? plan.set.photos?.[raw.photo] : null, im = ph && longImg(ph);
   if (im) {   // photo card: left, under the instruments, clear of the captions
     const a = clamp(Math.min((since - 1.0) / 0.6, (left - 0.4) / 0.6), 0, 1);
     if (a > 0.01) {
       const x = W * 0.03, w = W * 0.3, pad = H * 0.012, iw = w - 2 * pad, ih = Math.min(iw * im.naturalHeight / im.naturalWidth, H * 0.3), y = H * 0.355;
-      const cf = `400 ${H * 0.0165}px ${F}`, cc = 'rgba(255,255,255,.78)', by = `${ph.kind === 'map' ? '圖' : '攝影'} Photo: ${ph.author}`, lic = `${ph.license} · Wikimedia Commons`;
-      g.font = cf; const credit = g.measureText(`${by} · ${lic}`).width <= iw ? [[`${by} · ${lic}`, cf, cc]] : [[by, cf, cc], [lic, cf, cc]];   // the credit in full: on two lines when it does not fit
-      const lines = [[ph.zh || '', `700 ${H * 0.027}px ${F}`, '#fff'], [ph.sci ? `${ph.sci} · ${ph.en || ''}` : ph.en || '', `${ph.sci ? 'italic ' : ''}400 ${H * 0.02}px ${F}`, 'rgba(255,255,255,.9)'], ...credit].filter(l => l[0]);
-      const lh = H * 0.034, h = ih + 2 * pad + lines.length * lh + pad * 0.5; longCard(g, x, y, w, h, H * 0.014, a * 0.92);
+      const lines = longLines(g, H, F, ph, iw), lh = H * 0.034, h = ih + 2 * pad + lines.length * lh + pad * 0.5; longCard(g, x, y, w, h, H * 0.014, a * 0.92);
       g.globalAlpha = a; const sw = im.naturalWidth, sh = im.naturalHeight, k = Math.max(iw / sw, ih / sh), cw = iw / k, chh = ih / k;   // cover the frame, centred
       g.drawImage(im, (sw - cw) / 2, (sh - chh) / 2, cw, chh, x + pad, y + pad, iw, ih);
-      g.textAlign = 'left'; let ty = y + pad + ih + pad * 0.5 + lh / 2;
-      for (const [txt, font, col] of lines) { g.font = font; g.fillStyle = col; let t = txt; while (g.measureText(t).width > iw && t.length > 4) t = t.slice(0, -2) + '…'; g.fillText(t, x + pad, ty); ty += lh; }
+      longText(g, lines, x + pad, y + pad + ih + pad * 0.5 + lh / 2, lh, iw);
     }
-  }
-  g.restore();
+  } else if (!s.full && (raw.cloud || plan.cloudAt === R.i)) cwaPaint(g, W, H, R, F, s, since, left);
+  } finally { g.restore(); }
+}
+
+/* ---------- whole-picture photos (move "photo") ---------- */
+const PHOTO_X = 1.0;   // seconds of cross-fade between two photos of one shot
+function photoFullA(R) { const s = R?.plan?.shots?.[R.i]; return s?.full ? 1 : 0; }   // the photo covers the flight for the whole shot; the cuts in and out fade through black (tourPlan: envCut)
+const PHOTO_FIT_KINDS = new Set(['map', 'object', 'document', 'art']);
+function photoFit(s, ph) { const f = s.raw?.fit; return typeof f === 'boolean' ? f : PHOTO_FIT_KINDS.has(ph?.kind); }   // objects, maps, documents, art: whole; living things and landscapes: filling the frame
+function photoBlur(im) {   // a soft, dark copy of the photo behind a photo shown whole (fit), made once per photo
+  let c = LONG.blur.get(im.src); if (c) return c;
+  c = document.createElement('canvas'); c.width = 96; c.height = 54; const g = c.getContext('2d'), sw = im.naturalWidth, sh = im.naturalHeight, k = Math.max(96 / sw, 54 / sh);
+  try { g.filter = 'blur(3px) brightness(0.5) saturate(1.15)'; } catch { }
+  g.drawImage(im, (sw - 96 / k) / 2, (sh - 54 / k) / 2, 96 / k, 54 / k, -4, -4, 104, 62); LONG.blur.set(im.src, c); return c;
+}
+function photoFullPaint(g, W, H, R, F) {
+  const plan = R.plan, s = plan.shots[R.i]; if (!s?.full) return;
+  const P = plan.set.photos || [], list = s.full, n = list.length, seg = s.dur / n, since = clamp(R.t - s.t0, 0, s.dur), j = Math.min(n - 1, Math.floor(since / seg));
+  g.save(); try {
+    g.globalAlpha = 1; g.fillStyle = '#05080b'; g.fillRect(0, 0, W, H);
+    let top = null;
+    for (let k = Math.max(0, j - 1); k <= Math.min(n - 1, j + 1); k++) {
+      const a = k === 0 ? 1 : clamp((since - k * seg + PHOTO_X / 2) / PHOTO_X, 0, 1); if (a <= 0) continue;
+      const ph = P[list[k]], im = ph && (longImg(ph, true) || longImg(ph)); if (!im) continue;
+      const p = clamp((since - k * seg + PHOTO_X / 2) / (seg + PHOTO_X), 0, 1), sw = im.naturalWidth, sh = im.naturalHeight, fit = photoFit(s, ph); g.globalAlpha = a;
+      if (fit) {   // the whole photo, right of the name plate, on a blurred copy of itself; a gentle push-in
+        g.drawImage(photoBlur(im), 0, 0, W, H);
+        const bx = W * 0.34, bw = W * 0.63, by = H * 0.05, bh = H * 0.74, z = 1 + 0.035 * p, k0 = Math.min(bw / sw, bh / sh) * z, dw = sw * k0, dh = sh * k0, x = bx + (bw - dw) / 2, y = by + (bh - dh) / 2;
+        g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = H * 0.03; g.fillStyle = '#000'; g.fillRect(x, y, dw, dh); g.shadowBlur = 0; g.drawImage(im, x, y, dw, dh);
+      } else {   // the photo fills the picture (centred cover crop): a slow push-in or pull-back, drifting sideways, turn by turn
+        const zin = k % 2 === 0, z = zin ? 1 + 0.09 * p : 1.09 - 0.09 * p, kk = Math.max(W / sw, H / sh) * z, dw = sw * kk, dh = sh * kk, dir = [1, -1, 0.6, -0.6][k % 4];
+        const fx = (ph.focus?.[0] ?? 0.5), fy = (ph.focus?.[1] ?? 0.45), x = clamp(W / 2 - fx * dw + dir * W * 0.025 * (p - 0.5), W - dw, 0), y = clamp(H / 2 - fy * dh, H - dh, 0);
+        g.drawImage(im, x, y, dw, dh);
+      }
+      top = ph;
+    }
+    g.globalAlpha = 1; if (top) photoPlate(g, W, H, F, top, clamp(Math.min(since / 0.8, (s.dur - since) / 0.5), 0, 1), photoFit(s, top));
+    const sh2 = g.createLinearGradient(0, H * 0.7, 0, H); sh2.addColorStop(0, 'rgba(0,0,0,0)'); sh2.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = sh2; g.fillRect(0, H * 0.7, W, H * 0.3);   // the captions stay readable on a bright photo
+  } finally { g.restore(); }
+}
+function photoPlate(g, W, H, F, ph, a, fit) {   // the photo's name and credit, top left (where the instruments are during the flight); beside a photo shown whole
+  const x = W * 0.025, y = fit ? H * 0.06 : H * 0.035, pad = H * 0.014, iw = fit ? W * 0.28 : W * 0.4, lines = longLines(g, H, F, ph, iw), lh = H * 0.034;
+  let w = 0; for (const [t, f] of lines) { g.font = f; w = Math.max(w, g.measureText(t).width); } w = Math.min(iw, w) + 2 * pad; const h = lines.length * lh + 2 * pad * 0.8;
+  longCard(g, x, y, w, h, H * 0.012, a * 0.78); g.globalAlpha = a; longText(g, lines, x + pad, y + pad * 0.8 + lh / 2, lh, iw);
+}
+
+/* ---------- the cloud card: CWA satellite cloud image of Taiwan (open data O-C0042-008 visible light by day, O-C0042-002 infrared colour) ---------- */
+const CWA = { j: null, img: null, at: 0, busy: null, fail: -1e9 };
+function cwaAutoAt(shots, long, p) {   // a long film over Taiwan shows the card once: the first shot after the opening with room for it (shots: as in the script)
+  if (!long || !p || !thudTW(+p.lat, +p.lon)) return -1;
+  return shots.findIndex((s, i) => i > 0 && s.move !== 'photo' && !Number.isInteger(s.photo) && !s.chapter && +s.dur >= 12);
+}
+const cwaAuto = plan => cwaAutoAt(plan.shots.map(s => s.raw || {}), plan.long, plan.place);
+const cwaWants = (tour, p) => !!tour && ((tour.shots || []).some(s => s.cloud) || cwaAutoAt(tour.shots || [], tour.theme === 'long', p) >= 0);
+function cwaLoad(force) {
+  if (CWA.busy) return CWA.busy; if (!force && CWA.img && performance.now() - CWA.at < 15 * 60e3) return Promise.resolve(CWA.img);
+  if (!force && performance.now() - CWA.fail < 60e3) return Promise.resolve(CWA.img);   // after a failure, try again a minute later (never every frame)
+  const hr = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: 'numeric', hourCycle: 'h23' }).format(new Date()), id = hr >= 8 && hr < 16 ? 'O-C0042-008' : 'O-C0042-002';   // daylight: visible light; otherwise infrared (colour)
+  CWA.busy = fetchJSON(`https://opendata.cwa.gov.tw/fileapi/v1/opendataapi/${id}?Authorization=rdec-key-123-45678-011121314&format=JSON`, { timeout: 15000 }).then(j => {
+    const d = j?.cwaopendata?.dataset, url = d?.Resource?.ProductURL; if (!url) throw new Error('no cloud image');
+    const [lo0, lo1] = String(d.GeoInfo.LongitudeRange).split('-').map(Number), [la0, la1] = String(d.GeoInfo.LatitudeRange).split('-').map(Number);
+    return new Promise((ok, no) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = no; im.src = url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(d.ObsTime.Datetime); })
+      .then(im => { CWA.img = im; CWA.at = performance.now(); CWA.j = { id, ir: id === 'O-C0042-002', time: String(d.ObsTime.Datetime), lo0, lo1, la0, la1 }; return im; });
+  }).catch(() => { CWA.fail = performance.now(); return null; }).finally(() => { CWA.busy = null; });
+  return CWA.busy;
+}
+async function cwaReady(tour, p, ms = 20000) { if (cwaWants(tour, p)) await Promise.race([cwaLoad(), sleep(ms)]); }   // the Studio waits for it before a film that shows it
+function cwaPaint(g, W, H, R, F, s, since, left) {
+  const im = CWA.img, J = CWA.j; if (!im || !J) { cwaLoad(); return; }
+  const end = s.raw?.cloud ? s.dur : Math.min(s.dur, 12.5), a = clamp(Math.min((since - 1.0) / 0.6, (end - since - 0.4) / 0.6, (left - 0.4) / 0.6), 0, 1); if (a < 0.01) return;
+  const x = W * 0.03, w = W * 0.21, pad = H * 0.012, iw = w - 2 * pad, ih = H * 0.29, y = H * 0.355;
+  const px = (la, lo) => [(lo - J.lo0) / (J.lo1 - J.lo0) * im.naturalWidth, (J.la1 - la) / (J.la1 - J.la0) * im.naturalHeight];   // the Taiwan product is a plain longitude–latitude grid (checked against the coastline it draws)
+  const p = R.plan.place, [cx, cy] = px(23.7, 120.95), sw = Math.min(im.naturalWidth, 6.2 / (J.lo1 - J.lo0) * im.naturalWidth), sh = Math.min(im.naturalHeight, sw * ih / iw);   // Taiwan, Penghu and Kinmen
+  const sx = clamp(cx - sw / 2, 0, im.naturalWidth - sw), sy = clamp(cy - sh / 2, 0, im.naturalHeight - sh);
+  const t = J.time.replace('T', ' ').slice(0, 16).replace(/-/g, '/'), lines = [[`衛星雲圖 · ${J.ir ? '紅外線彩色' : '可見光'}`, `700 ${H * 0.024}px ${F}`, '#fff'], [`Satellite cloud image · ${J.ir ? 'infrared' : 'visible'}`, `400 ${H * 0.018}px ${F}`, 'rgba(255,255,255,.88)'],
+    [`${t} 觀測 observed`, `600 ${H * 0.018}px ${F}`, '#f0c879'], ['交通部中央氣象署 CWA · 政府資料開放授權', `400 ${H * 0.0155}px ${F}`, 'rgba(255,255,255,.78)']];
+  const lh = H * 0.031, h = ih + 2 * pad + lines.length * lh + pad * 0.5; g.save(); try {
+    longCard(g, x, y, w, h, H * 0.014, a * 0.92); g.globalAlpha = a; g.drawImage(im, sx, sy, sw, sh, x + pad, y + pad, iw, ih);
+    if (p) { const [mx, my] = px(+p.lat, +p.lon), qx = x + pad + (mx - sx) / sw * iw, qy = y + pad + (my - sy) / sh * ih, r = H * 0.008;
+      if (qx > x + pad && qx < x + pad + iw && qy > y + pad && qy < y + pad + ih) {
+        g.fillStyle = THUD_RED; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, H / 400); g.beginPath(); g.arc(qx, qy, r, 0, Math.PI * 2); g.fill(); g.stroke();
+        const nm = p.zh || p.name || '', right = qx < x + pad + iw * 0.62; g.font = `700 ${H * 0.019}px ${F}`; g.textAlign = right ? 'left' : 'right'; g.lineWidth = H / 260; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(nm, qx + (right ? 1 : -1) * r * 1.8, qy); g.fillStyle = '#fff'; g.fillText(nm, qx + (right ? 1 : -1) * r * 1.8, qy);
+      } }
+    longText(g, lines, x + pad, y + pad + ih + pad * 0.5 + lh / 2, lh, iw);
+  } finally { g.restore(); }
 }
 
 /* ---------- ancient stone sites and morning mist (picture check before publishing, the user 2026-11-29 09:40) ----------
@@ -6253,5 +6387,5 @@ const noSeaPlane = p => !!(p && NO_SEA_PLANE.has(p.id));
    brown of bare lava with the same brightness; red roofs, red soil and purple flowers are other colours and stay. */
 TERRAIN_U.uFalseCol = { value: 0 };
 
-window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, tourPaint, LONG, longPhotosReady, longPaint, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
+window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
