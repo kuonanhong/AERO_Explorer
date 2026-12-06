@@ -265,12 +265,13 @@ function terrainMaterial(tex) {
     Object.assign(sh.uniforms, TERRAIN_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTN; varying vec3 vTW; uniform float uCurv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTN = normal; vTW = position; transformed.y -= uCurv * dot(position.xz - cameraPosition.xz, position.xz - cameraPosition.xz);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vTN; varying vec3 vTW; uniform float uSeaCut; uniform vec3 uSun; uniform float uRelief; uniform vec3 uTint; uniform vec4 uSeason; uniform vec2 uSnow; uniform float uWet, uWaterLevel, uUnder, uTime; uniform vec4 uCloud; uniform vec2 uCloudOff; uniform float uCloudShade; uniform vec4 uLamp, uLampDir; uniform float uLampI; uniform sampler2D uShTex; uniform vec4 uShRect; uniform float uShOn, uShN, uShG;
+      varying vec3 vTN; varying vec3 vTW; uniform float uSeaCut, uFalseCol; uniform vec3 uSun; uniform float uRelief; uniform vec3 uTint; uniform vec4 uSeason; uniform vec2 uSnow; uniform float uWet, uWaterLevel, uUnder, uTime; uniform vec4 uCloud; uniform vec2 uCloudOff; uniform float uCloudShade; uniform vec4 uLamp, uLampDir; uniform float uLampI; uniform sampler2D uShTex; uniform vec4 uShRect; uniform float uShOn, uShN, uShG;
       float th(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1,0)), f.x), mix(th(i + vec2(0,1)), th(i + vec2(1,1)), f.x), f.y); }
       float cfbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * tn(p); p *= 2.03; a *= 0.5; } return s; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-      if (uSeaCut > 0.5 && vTW.y < 3.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); if (sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.85 && sg.r + sg.g + sg.b < 0.6) discard; }
+      if (uSeaCut > 0.5 && vTW.y < 3.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ss = sg.r + sg.g + sg.b; if ((sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.65 && ss < 0.6) || ss < 0.16) discard; }
+      if (uFalseCol > 0.5) { vec3 fg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float fw = smoothstep(0.06, 0.14, fg.r - fg.g) * smoothstep(0.0, 0.04, fg.b - fg.g); if (fw > 0.0) { float fl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(fl * 1.15, fl * 0.98, fl * 0.82), fw); } }
       {
         vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
         float veg = smoothstep(0.02, 0.10, c.g - max(c.r, c.b) * 0.92) * smoothstep(0.02, 0.10, mx - mn);
@@ -2612,7 +2613,7 @@ async function loadPlace(p, kind = 'drone', opts = {}) {
       VEC.radius = save; if (seq !== LOADSEQ) return;
     }
     let seaNear = false; for (let rr = 0; rr <= 20000 && !seaNear; rr += 2500) for (let a = 0; a < 12; a++) if (DEM.heightAt(Math.sin(a / 12 * 6.283) * rr, Math.cos(a / 12 * 6.283) * rr) < 0.3) { seaNear = true; break; }
-    APP.oceanNear = seaNear || VEC.waters.some(w => w.cls === 'ocean');
+    APP.oceanNear = !noSeaPlane(p) && (seaNear || VEC.waters.some(w => w.cls === 'ocean'));
     APP.state = 'sim'; APP.t = 0; applyWeather();
     const msg = await spawn(kind); if (msg) toast(t(msg));
     if (opts.mission) { startAeroMission(opts.mission, opts.tier || 'beginner'); if (!opts.quiet) toast(mtext(opts.mission, 'description'), 9000); }
@@ -6186,7 +6187,7 @@ function lakeLevel(cls, rings, hs) {
       const y = DEM.heightAt(x, z); if (y > -500) ins.push(y);                                  // far below is a hole in the elevation data
     }
     if (ins.length < 6) return p30;
-    ins.sort((a, b) => a - b); return ins[Math.floor(ins.length / 2)];
+    ins.sort((a, b) => a - b); return ins[Math.floor(ins.length / 2)] + 1.0;   // +1 m: the lake surface in the elevation data wavers by about a metre from tile to tile (12-04)
   } catch { return p30; }
 }
 /* the lake's outline cut to the tile's square (Sutherland–Hodgman); islands wholly inside stay holes, others are left out (the island's
@@ -6224,6 +6225,7 @@ function lakeFadeMat(m) {
 }
 function lakeFadeTick() {
   if (TERRAIN_U.uSeaCut) TERRAIN_U.uSeaCut.value = TOUR.on && APP.oceanNear ? 1 : 0;
+  if (TERRAIN_U.uFalseCol) TERRAIN_U.uFalseCol.value = TOUR.on ? 1 : 0;
   const v = LAKE_FADE.value; if (!v) return;
   if (!TOUR.on) { if (v.x < 1e9) v.set(1e9, 2e9, 1e9, 2e9); return; }
   const W = tileSize(VEC.z) * GEO.k * (VEC.radius >= 1 ? 1 : 0.5);          // the loaded tiles reach at least this far from the drone
@@ -6234,8 +6236,22 @@ function lakeFadeTick() {
    Offshore, the elevation data often stands 0.3–3 m above sea level (near Cape Point over a sixth of a tile). There the ground came through
    the sea surface (0.25 m) with the satellite picture of deep water, nearly black, as dark blobs all over the sea; far out they made black
    shelves at the horizon (Galápagos). In a film, near the sea, ground lower than 3 m whose picture is that dark blue-green of deep water is
-   not drawn, so the sea surface shows there. Beaches, surf, rocks, mangroves and dark roofs are other colours and stay. */
+   not drawn, so the sea surface shows there. Beaches, surf, rocks, mangroves and dark roofs are other colours and stay.
+   12-04: off Cape Point the deep water is a darker teal, green a little above blue (0,23,15), and some of it nearly black; those stayed as
+   black blobs. Now blue down to 0.65 of green counts, and so does any picture this dark (about 1 pixel in 40 more of the low ground there). */
 TERRAIN_U.uSeaCut = { value: 0 };
+
+/* ---------- land below sea level (pre-publish check 2026-12-04) ----------
+   The polders at Kinderdijk lie 1–2 m below sea level behind their dikes. Ground below 0.3 m near the place made the sea surface (0.25 m)
+   cover all the land, and the mills stood in open sea. At these places there is no sea surface; rivers and lakes keep their own water. */
+const NO_SEA_PLANE = new Set(['unesco-818']);
+const noSeaPlane = p => !!(p && NO_SEA_PLANE.has(p.id));
+
+/* ---------- false-colour satellite pictures in films (morning check 2026-12-04) ----------
+   Leaving out whole tiles that are mostly magenta (v48f) was not enough at Bartolomé (Galápagos): coarser tiles that are partly sea still
+   carried the island's magenta, and the summit stayed pink. In a film a magenta pixel of the satellite picture is now drawn as the dull
+   brown of bare lava with the same brightness; red roofs, red soil and purple flowers are other colours and stay. */
+TERRAIN_U.uFalseCol = { value: 0 };
 
 window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, tourPaint, LONG, longPhotosReady, longPaint, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();

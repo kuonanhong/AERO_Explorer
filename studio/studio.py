@@ -164,7 +164,7 @@ class Handler(SimpleHTTPRequestHandler):
             elif res.get('error') or not res.get('name'): say(f"  ✗ {job.get('name')}: {res.get('error') or 'nothing recorded'}")
             else:
                 say(f"  ✓ {res['name']}  {res.get('bytes', 0) / 1e6:.0f} MB   ({sum(1 for r in STATE['results'] if r['result'].get('name') and not r['result'].get('error') and not r['result'].get('rescored') and not r['job'].get('fresh'))}/{STATE['total']})")
-                if job.get('name') in need_music():   # a fixed-step recording: its music next, before the next film
+                if job.get('name') in need_music() and not MUSIC_LATER:   # a fixed-step recording: its music next, before the next film
                     i = next((k for k, j in enumerate(STATE['jobs']) if j['name'] == job['name'] and not j.get('fresh')), -1)
                     STATE['jobs'].insert(i + 1 if i >= 0 else 0, dict(job, rescore=True, fresh=True))
             json.dump(STATE['results'], open(os.path.join(OUT, 'studio-status.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -254,6 +254,10 @@ REC_IDLE = float(os.environ.get('AERO_REC_IDLE') or 0)
 # stuttered at 21-26 frames a second). The frames are given even times here (retime) and the film's music, rendered offline, is added right
 # after it (a music job, tours_out/need_music.json until it is in). 0 = record in real time with live music, as before.
 FIXED = os.environ.get('AERO_REC_FIXED', '1') != '0'
+# 2026-12-05: in the night repair run (_tools/fix_night.sh) the night's music is made after all its recordings. A music job takes about 2.4 of
+# every 10 minutes, and music may be made while the computer is in use (the user, 2026-11-30 11:48: 「白天電腦忙時可錄音樂加旁白與上傳」), so the
+# hours nobody uses the computer all go to recording. Until then the films wait in tours_out/need_music.json (not narrated, not uploaded).
+MUSIC_LATER = os.environ.get('AERO_MUSIC_LATER') == '1'
 
 
 def hid_idle():
@@ -853,7 +857,7 @@ def main():
     if RS is not None: say(f'AERO Studio: {len(todo)} film(s) get their new music (the picture is not recorded again) — about {hours:.1f} hours')
     else:
         say(f'AERO Studio: {len(todo)} tour(s) to record, {w}x{h} at {args.mbps:g} Mbit/s — about {hours:.1f} hours. Output: {OUT}')
-        if FIXED: say(f'Frame by frame: every frame is 1/{args.fps} s of the film however long it takes to draw (a heavy scene takes longer to record, it does not stutter); each film gets its music right after it.')
+        if FIXED: say(f'Frame by frame: every frame is 1/{args.fps} s of the film however long it takes to draw (a heavy scene takes longer to record, it does not stutter); ' + ('the music of all of them comes after the last recording (AERO_MUSIC_LATER).' if MUSIC_LATER else 'each film gets its music right after it.'))
     if len(todo) < left: say(f'(--limit {args.limit}: {left - len(todo)} more tour(s) are left for the next run)')
     url += '?studio=1&lang='; chrome = args.chrome or find_chrome(); proc = None
     if not chrome or args.no_browser: STATE['opts']['same_window'] = True     # a window opened by hand records the whole list
