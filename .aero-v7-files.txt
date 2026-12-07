@@ -489,6 +489,9 @@ places/chichen-itza/history-hans.html
 places/chichen-itza/history.html
 places/chichen-itza/nature-hans.html
 places/chichen-itza/nature.html
+places/dalongtian-ecological-and-cultural-park.html
+places/dalongtian-ecological-and-cultural-park/history-hans.html
+places/dalongtian-ecological-and-cultural-park/history.html
 places/g-reme-and-the-rock-sites-of-cappadocia.html
 places/g-reme-and-the-rock-sites-of-cappadocia/culture-hans.html
 places/g-reme-and-the-rock-sites-of-cappadocia/culture.html
@@ -958,6 +961,7 @@ places/yushan-national-park/history-hans.html
 places/yushan-national-park/history.html
 places/yushan-national-park/nature-hans.html
 places/yushan-national-park/nature.html
+s/0W56l4C5o3Y/index.html
 s/0j5TrQUJq88/index.html
 s/2HUjsq0TXks/index.html
 s/2qtfVNrOruU/index.html
@@ -1013,8 +1017,10 @@ s/Ly0gQmiU35c/index.html
 s/M9UiYNvzXFs/index.html
 s/M_GY6TYvgKc/index.html
 s/MwQ78FLnuW0/index.html
+s/N7QY_0Sexy0/index.html
 s/Nd3yemFovI8/index.html
 s/O5n-ta-kTqk/index.html
+s/OZfxf3qqunA/index.html
 s/OvQ_e6Poo6k/index.html
 s/OwXOeF9j8YM/index.html
 s/Q1Bs1v1fV9A/index.html
@@ -1046,6 +1052,7 @@ s/YOuuIXehpHU/index.html
 s/Za5OdrYhZLE/index.html
 s/ZpM2CL1xLC0/index.html
 s/_p-stE87P2c/index.html
+s/a-kIc4bDvpw/index.html
 s/a25fHoqgg54/index.html
 s/bLQTPqk0XeU/index.html
 s/bXx5X4R8kOQ/index.html
@@ -1059,14 +1066,17 @@ s/dZxaWQnw8XE/index.html
 s/dnKZ6v9tOnY/index.html
 s/dwals8TRvjo/index.html
 s/e3NxhIxSJ3g/index.html
+s/eNCWuiNdFvc/index.html
 s/ecaxGxvHHlU/index.html
 s/f8ePBOsxyVw/index.html
 s/fiXtPenCjtY/index.html
+s/fpA9srfPHBU/index.html
 s/gIhEKCNtbDk/index.html
 s/gN404l8temY/index.html
 s/gpG5avz8ers/index.html
 s/gtIUvxtHeVw/index.html
 s/h5F99mYUOK4/index.html
+s/kMbwEPtGuPI/index.html
 s/kcJYi0eSObQ/index.html
 s/kfxhOa4FYjQ/index.html
 s/l-02VRfcYrg/index.html
@@ -1091,9 +1101,11 @@ s/s8eG9JfyDeg/index.html
 s/tHLliE5z6RA/index.html
 s/tvR8geeGvHM/index.html
 s/uYgVqsOkG0Y/index.html
+s/uqixKBAP4AY/index.html
 s/v_aSd3n8q4w/index.html
 s/vb5wP5dA3-A/index.html
 s/xXPYehD8FX0/index.html
+s/xXWSCPBLAqs/index.html
 s/xm2KWioCEpk/index.html
 s/xvdSVw6X0oU/index.html
 s/yBRGCdX1tqU/index.html
