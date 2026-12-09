@@ -1014,6 +1014,7 @@ s/9QqgPaWIPbY/index.html
 s/9dsAMONuznw/index.html
 s/A40cvpf7Ts0/index.html
 s/AHK_qq_r8MM/index.html
+s/AtpGKhAA7hU/index.html
 s/BM5OmlBLpj0/index.html
 s/BadFX2VY2ks/index.html
 s/Bc4dQBWExmo/index.html
@@ -1037,6 +1038,7 @@ s/Fx39juQfs-w/index.html
 s/FxDzo_FRj0g/index.html
 s/GASX87u8X9Y/index.html
 s/GDrzAi808RA/index.html
+s/HCzmoJ3-4d4/index.html
 s/HapoonKxW6w/index.html
 s/HsiyKGtm4YM/index.html
 s/Ivd9urBu_Ug/index.html
@@ -1084,8 +1086,10 @@ s/VWNusQV6Qvs/index.html
 s/WUeyvTE4FcA/index.html
 s/WlqVdNTQxSI/index.html
 s/Wr8YVZ7QNes/index.html
+s/XEHx7bjM7qA/index.html
 s/XQJfR14IXOo/index.html
 s/X_Taqm7YxeA/index.html
+s/Xd92eTtYQuA/index.html
 s/Xwim2ApAhxU/index.html
 s/Y4mRpgjmKvk/index.html
 s/Y8vtKpnIMS4/index.html
@@ -1106,6 +1110,7 @@ s/bcHAT9Wvq3E/index.html
 s/bisupTsTnY0/index.html
 s/biyfolZj2iA/index.html
 s/cStGLTpOpBA/index.html
+s/cnClZ7VV0Dw/index.html
 s/d3pxlA204MY/index.html
 s/d8AntexDFW8/index.html
 s/dTvg_TmNhH8/index.html
@@ -1124,14 +1129,17 @@ s/gIhEKCNtbDk/index.html
 s/gN404l8temY/index.html
 s/gpG5avz8ers/index.html
 s/gtIUvxtHeVw/index.html
+s/gzx0uzPgRMA/index.html
 s/h5F99mYUOK4/index.html
 s/iXWsEPpOO4E/index.html
 s/jbztiZpR6gk/index.html
+s/jj2JuxFs4ug/index.html
 s/k5hGJ1wmZlE/index.html
 s/kK3Ia5mjA8o/index.html
 s/kMbwEPtGuPI/index.html
 s/kcJYi0eSObQ/index.html
 s/kfxhOa4FYjQ/index.html
+s/kmYFbF0kTIo/index.html
 s/l-02VRfcYrg/index.html
 s/l0WUyvYd6Qs/index.html
 s/l1G0ex_29a0/index.html
