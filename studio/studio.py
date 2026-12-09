@@ -196,6 +196,7 @@ def make_jobs(args):
     idx = json.load(open(os.path.join(V7, 'data', 'tours', 'index.json'), encoding='utf-8')); jobs = []; langs = [l.strip() for l in args.langs.split(',') if l.strip()]
     off = no_record(); left_out = {}
     for k, (pid, e) in enumerate(idx.get('places', {}).items(), 1):
+        if e.get('long_only'): continue                        # a place with only a long film (2026-12-06): recorded by --long, into tours_out/long
         try: d = json.load(open(os.path.join(V7, 'data', 'tours', e['file']), encoding='utf-8')); name = d.get('name', {})
         except Exception: name = {}
         label = f"{name.get('zh-Hant', '')} {name.get('en', '')} {pid}"
@@ -234,12 +235,40 @@ def long_jobs(args):
         try: name = json.load(open(os.path.join(V7, 'data', 'tours_long', e['file']), encoding='utf-8')).get('name', {})
         except Exception: name = {}
         label = f"{name.get('zh-Hant', '')} {name.get('en', '')} {pid} {num.get(pid, '')}"
-        if args.long not in ('all', 'daily') and args.long.lower() not in label.lower() and args.long != str(num.get(pid)): continue
+        k = (e.get('num') if e.get('long_only') else None) or num.get(pid) or e.get('num') or 0   # a place with only a long film has no 5-minute number: its own (115, 116 …), also when places before it are not installed yet (2026-12-09)
+        label = f"{label} {k}"
+        if args.long not in ('all', 'daily', 'evening') and args.long.lower() not in label.lower() and args.long != str(k): continue
         for t in e['tours']:
             for lang in langs:
-                base = f"{num.get(pid, 0):02d}_{slug(name.get('en') or pid)}__{t['id']}__{lang}"
-                jobs.append({'place': pid, 'tour': t['id'], 'lang': lang, 'name': base, 'title': t['title'].get('zh-Hant') or t['title'].get('en') or '', 'k': num.get(pid, 0), 'kind': 'long', 'long': e['file'], 'dur': t.get('dur')})
+                base = f"{k:02d}_{slug(name.get('en') or pid)}__{t['id']}__{lang}"
+                jobs.append({'place': pid, 'tour': t['id'], 'lang': lang, 'name': base, 'title': t['title'].get('zh-Hant') or t['title'].get('en') or '', 'k': k, 'kind': 'long', 'long': e['file'], 'dur': t.get('dur'),
+                             'long_only': bool(e.get('long_only')), 'cc': e.get('cc') or '', 'region': e.get('region') or '', 'slot': e.get('slot') or '', 'order': e.get('order', 10**6)})
     return jobs
+
+
+# places with only a long film (the user 2026-12-06 17:56: 「全部新景點都只做一部長片」, 「看內容決定，約 10～30 分鐘」; from the 00:00 run of 2026-12-11
+# 「每晚高雄4組」 + one place in mainland China or East Asia + one film of another kind): studio.py --long evening
+LONG_ONLY = {'tw': int(os.environ.get('AERO_LONGONLY_TW') or 4), 'ea': int(os.environ.get('AERO_LONGONLY_EA') or 1), 'other': int(os.environ.get('AERO_LONGONLY_OTHER') or 1)}
+EAST_ASIA = ('CN', 'JP', 'KR', 'HK', 'MO', 'MN', 'TW-X')
+REC_FACTOR = float(os.environ.get('AERO_LONG_REC_FACTOR') or 1.5)    # minutes of recording per minute of film (2026-12-07: Green Island 30 min → 41 min, 大隆田 4×5 min → 31 min)
+
+
+def long_minutes(j): return ((j.get('dur') or 900) * REC_FACTOR + 120) / 60
+
+
+def long_evening(todo):
+    """One evening of long-only films, in the agreed order (data/tours_long/index.json 'order', from tools/tw_districts.json and world_plan.json):
+    up to four in Taiwan (Kaohsiung first), one in mainland China or East Asia, one film of another kind. When the night is short (AERO_REC_UNTIL),
+    fewer: a Taiwan film and the East Asia film first, then the other film and the other Taiwan films, as long as the minutes fit."""
+    lo = sorted((j for j in todo if j.get('long_only')), key=lambda j: (j.get('order', 10**6), j['k']))
+    other = [j for j in lo if j.get('slot') == 'other']; rest = [j for j in lo if j.get('slot') != 'other']
+    tw = [j for j in rest if j.get('cc') == 'TW'][:LONG_ONLY['tw']]; ea = [j for j in rest if j.get('cc') in EAST_ASIA][:LONG_ONLY['ea']]; other = other[:LONG_ONLY['other']]
+    pri = tw[:1] + ea + tw[1:2] + other + tw[2:]
+    left = (REC_UNTIL - time.time()) / 60 if REC_UNTIL else 5.75 * 60; take = []
+    for j in pri:
+        if sum(long_minutes(x) for x in take) + long_minutes(j) <= left: take.append(j)
+    if len(take) < len(pri): say(f'long films tonight: {len(take)} of {len(pri)} fit before {time.strftime("%H:%M", time.localtime(REC_UNTIL)) if REC_UNTIL else "the end of the night"} (about {sum(long_minutes(x) for x in take):.0f} min of recording)')
+    return [j for j in tw + ea + other if j in take]                # recorded in the order they go public: Taiwan, East Asia, the other film
 
 
 SCENIC = ('history', 'culture', 'nature', 'geography')
@@ -792,7 +821,7 @@ def main():
     ap.add_argument('--same-window', action='store_true', help='record every film in one browser window (by default each film gets a fresh window)')
     ap.add_argument('--rescore', action='store_true', help='give the films recorded in look.json "score" (from … since) their new music, without recording the picture again; with --long, the long editions')
     ap.add_argument('--silent', action='store_true', help='record again every film recorded without sound (_tools/look.json "silent"); with --long, the long editions')
-    ap.add_argument('--long', default='', help='record a long edition (data/tours_long, YouTube only) into tours_out/long/: a place id, name or number, or "all"')
+    ap.add_argument('--long', default='', help='record a long edition (data/tours_long, YouTube only) into tours_out/long/: a place id, name or number, "all", "daily" (one long film in Taiwan and one abroad) or "evening" (one evening of places with only a long film: 4 in Taiwan, 1 in East Asia, 1 other)')
     args = ap.parse_args()
     if _rb and not getattr(args, 'list', False):          # 2026-12-03: a re-recording or save that an interruption left half done is undone first
         try: _rb.aside(say); _rb.files(say)
@@ -807,7 +836,7 @@ def main():
             if args.long == 'daily': say('no long edition to record (data/tours_long/index.json)'); return
             sys.exit(f'✗ no long edition matches "{args.long}" (data/tours_long/index.json)')
     else: allj = [] if args.serve else make_jobs(args)
-    RS = rescore_list(allj) if args.rescore else None       # the films that get their new music (92_score.js), without recording the picture again
+    RS = rescore_list(allj) if args.rescore and args.long != 'evening' else [] if args.rescore else None       # the films that get their new music (92_score.js), without recording the picture again; --long evening --rescore: only the night's long films waiting for theirs
     if args.rescore:                                        # fixed-step recordings whose music was not added in their own run: first
         nm = need_music(); pend = [dict(j, rescore=True, fresh=True) for j in allj if j['name'] in nm]
         if pend: say(f'{len(pend)} recording(s) still without their music (tours_out/need_music.json): their music first'); RS = pend + [j for j in RS if j['name'] not in nm]
@@ -827,6 +856,7 @@ def main():
     todo = RS if RS is not None else [j for j in allj if args.force or not recorded(j['name'])] if not args.silent else todo
     left = len(todo)
     if args.long == 'daily' and not args.silent and RS is None:              # one long film in Taiwan and one abroad each evening
+        todo = [j for j in todo if not j.get('long_only')]                     # places with only a long film: --long evening
         since, _ = look(); ok = complete_places()
         old = [j for j in allj if recorded(j['name']) and since and (rec_time(j['name']) or since) < since]     # an old look or no sound: recorded again
         todo = todo + [j for j in old if j not in todo]
@@ -837,7 +867,10 @@ def main():
         for j in todo:
             if recorded(j['name']): set_aside_old(j['name'], since)
         if not todo: say('no long film to record tonight (tours_out/long)'); return
-    if args.limit > 0 and not args.silent and RS is None: todo = one_run(allj, todo, args.limit)       # one evening's new films + a few old-look films to replace
+    if args.long == 'evening' and not args.silent and RS is None:            # places with only a long film: one evening's worth (2026-12-11 on)
+        todo = long_evening(todo)
+        if not todo: say('no long-only film to record tonight (data/tours_long/index.json)'); return
+    if args.limit > 0 and not args.silent and RS is None and not args.long: todo = one_run(allj, todo, args.limit)       # one evening's new films + a few old-look films to replace
     if args.list or (not args.serve and not todo):
         for j in allj: say(('  done ' if recorded(j['name']) else '  todo '), j['name'], '·', j['title'])
         say(f'{len(allj)} tour(s), {len(todo)} to record (about {len(todo) * 6.5 / 60:.1f} h)');
@@ -918,6 +951,9 @@ def main():
                   say(f'The page has said nothing for {quiet / 60:.0f} minutes; restarting the browser and going on with {left[0]["name"]}')
                   close(proc); STATE['jobs'] = left; STATE['attempted'] -= {jkey(j) for j in left}; STATE['last'] = time.time(); proc = launch(left[0]['lang'], left[0].get('fresh')); continue
               if quiet > 600: say('No sign of life from the page for 10 minutes; stopping. Run the same command again to continue.'); STATE['stopped'] = True; break
+        nj = next_jobs()
+        if REC_UNTIL and nj and not nj[0].get('fresh') and nj[0].get('long_only') and time.time() + long_minutes(nj[0]) * 60 > REC_UNTIL + 1800:   # it would run far past the window
+            say(f'{nj[0]["name"]}: about {long_minutes(nj[0]):.0f} min of recording would end after {time.strftime("%H:%M", time.localtime(REC_UNTIL + 1800))}: left for the next night ({len(nj)} film(s))'); break
         if REC_UNTIL and time.time() > REC_UNTIL and next_jobs() and not next_jobs()[0].get('fresh'):     # the night repair window: what is left waits for the next night (a film's music is still added)
             say(f'No new recording after {time.strftime("%H:%M", time.localtime(REC_UNTIL))} (night repair window): {len(next_jobs())} film(s) left for the next night'); break
         # one film per window: the page has finished its film; the next one starts in a fresh window

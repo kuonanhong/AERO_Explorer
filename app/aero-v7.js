@@ -270,7 +270,7 @@ function terrainMaterial(tex) {
       float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1,0)), f.x), mix(th(i + vec2(0,1)), th(i + vec2(1,1)), f.x), f.y); }
       float cfbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * tn(p); p *= 2.03; a *= 0.5; } return s; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-      if (uSeaCut > 0.5 && vTW.y < 3.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ss = sg.r + sg.g + sg.b; if ((sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.65 && ss < 0.6) || ss < 0.16) discard; }
+      if (uSeaCut > 0.5 && vTW.y < 14.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ss = sg.r + sg.g + sg.b; bool sea = ss < 0.16 || (sg.b > sg.r + 0.12 && sg.b > sg.g && ss < 0.9) || (sg.r < 0.2 && sg.b > sg.r + 0.05 && sg.b > sg.g + 0.015 && ss < 0.75); bool deep = vTW.y < 3.0 && ((sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.65 && ss < 0.6) || ss < 0.16); if (deep || (sea && normalize(vTN).y > 0.8)) discard; }
       if (uFalseCol > 0.5) { vec3 fg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float fw = smoothstep(0.06, 0.14, fg.r - fg.g) * smoothstep(0.0, 0.04, fg.b - fg.g); if (fw > 0.0) { float fl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(fl * 1.15, fl * 0.98, fl * 0.82), fw); } }
       {
         vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
@@ -3007,7 +3007,7 @@ const TOUR_ICON = { history: '◷', culture: '❖', nature: '❦', geography: '�
 const tourEase = u => u * u * (3 - 2 * u);
 /* The researched scripts are written in Traditional Chinese and English. Readers of Simplified Chinese get the Chinese text converted
    with a table that covers every character the scripts use (tools/t2s_map.json; the build reports a character it does not know). */
-const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
+const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
 function tourHans(s) {
   if (!s) return s;
   if (!tourHansMap) { const M = tourHansMap = new Map(), P = TOUR_T2S.p; for (let i = 0; i < P.length; i += 2) M.set(P[i], P[i + 1]); for (const o of [TOUR_T2S.w, TOUR_T2S.ph]) for (const [k, v] of Object.entries(o)) M.set(k, v); tourHansRe = new RegExp([...Object.keys(TOUR_T2S.ph), '[\\u3400-\\u9fff]'].join('|'), 'g'); }
@@ -3147,7 +3147,7 @@ async function startTour(p, ref, opts = {}) {
   if (!tour) { toast(t('tour.none')); return; }
   AUDIO.start(); tourBind();
   const plan = tourPlan(set, tour, p), v = APP.veh; if (plan.route) routeStart(plan); if (plan.drama) dramaStart(plan); if (plan.long) longStart(plan);
-  if (!plan.route) { for (const s of plan.shots) for (const i of s.full || (Number.isInteger(s.raw?.photo) ? [s.raw.photo] : [])) longImg(plan.set.photos?.[i], !!s.full); if (cwaWants(tour, p)) cwaLoad(); }   // photos and the cloud image start loading (93_long.js)
+  if (!plan.route) { for (const s of plan.shots) for (const i of s.full || (Number.isInteger(s.raw?.photo) ? [s.raw.photo] : [])) longImg(plan.set.photos?.[i], !!s.full); if (cwaWants(tour, p)) cloudLoad(p); }   // photos and the cloud image start loading (93_long.js)
   const R = TOUR.run = { plan, t: 0, playing: false, i: -1, cap: '', capK: '', y: 0, cut: true, ended: false, uiT: 0, ready: false, rec: !!opts.record, from: clamp(+opts.from || 0, 0, plan.dur - 5), pose: {}, tmp: {},
     saved: { time: SET.timeMode, season: SET.season, wx: SET.wxMode, fish: SET.fisheye, zoom: APP.zoom, cam: APP.cam, pos: v.pos.clone(), heading: v.heading, paused: APP.paused, started: APP.started, sunMin: APP.sun.min, sunDate: APP.sun.date, live: APP.live } };
   TOUR.on = true; document.body.dataset.tour = plan.theme; APP.paused = true; SET.fisheye = false; APP.cam = 'chase'; APP.zoom = SET.fov / (plan.route ? ROUTE_FOV[plan.view][plan.route.mode] : TOUR_FOV); applyFov(); $('#startOverlay').hidden = true;
@@ -3307,10 +3307,16 @@ function tourCapLabel() {
   const own = isZh() ? '中' : I18N.lang.split('-')[0].toUpperCase(), m = tourCapMode();
   return m === 'off' ? '✕' : m === 'en' || I18N.lang === 'en' ? 'EN' : m === 'one' ? own : own + '+EN';
 }
+function tourTopoFoot(plan) {   // the footer's credit of the locator's topographic map (Taiwan as in v49; abroad v50)
+  const pl = !plan.route && plan.place, tp = pl && thudTopoOf(plan, +pl.lat, +pl.lon); if (!tp) return '';
+  return ' · ' + (tp === THUD_SRC.tw || isZh() ? tp.zh : tp.en);
+}
 function tourCredits(plan) {
   const L = [t('tour.cr.image'), t('tour.cr.text', { src: plan.credit || t('tour.cr.sources', { n: plan.set.sources?.length || 0 }) }), t('tour.cr.music'), 'AERO Explorer v7 · kuonanhong.github.io/AERO_Explorer'].concat(/^works-/.test(plan.theme || '') ? [(isZh() ? '馬蓋先創意工程學院' : 'MacGyver Creative Engineering Academy') + ' · kuonanhong.github.io/macgyver-academy'] : []);   // the public-works films also point to the MacGyver Academy
   const pl = !plan.route && plan.place, tw = pl && thudTW(+pl.lat, +pl.lon), cl = !plan.route && plan.shots.some((s, i) => s.raw?.cloud || plan.cloudAt === i);   // Taiwan: the topographic map in the locator, the cloud card (91_tourhud.js, 93_long.js)
-  if (tw || cl) L.splice(1, 0, isZh() ? [tw && '地形圖：臺灣通用電子地圖 © 內政部國土測繪中心', cl && '衛星雲圖：交通部中央氣象署'].filter(Boolean).join('・') + '（政府資料開放授權條款）' : [tw && 'Topographic map: Taiwan e-Map © National Land Surveying and Mapping Center', cl && 'cloud image: Central Weather Administration'].filter(Boolean).join(' · ') + ' (Open Government Data License)');
+  if (!tw && pl) { const tp = thudTopoOf(plan, +pl.lat, +pl.lon), cs = cl ? cloudCredit(+pl.lat, +pl.lon) : null, parts = [tp && tp.cr[isZh() ? 0 : 1], cs && cs[isZh() ? 0 : 1]].filter(Boolean);   // abroad (v50): the source's own credit
+    if (parts.length) L.splice(1, 0, parts.join(isZh() ? '・' : ' · ')); }
+  else if (tw || cl) L.splice(1, 0, isZh() ? [tw && '地形圖：臺灣通用電子地圖 © 內政部國土測繪中心', cl && '衛星雲圖：交通部中央氣象署'].filter(Boolean).join('・') + '（政府資料開放授權條款）' : [tw && 'Topographic map: Taiwan e-Map © National Land Surveying and Mapping Center', cl && 'cloud image: Central Weather Administration'].filter(Boolean).join(' · ') + ' (Open Government Data License)');
   const a = plan.route ? plan.route.note : plan.set.airspace, air = a ? tourTxt({ 'zh-Hant': a.zh, en: a.en, ...(a[I18N.lang] ? { [I18N.lang]: a[I18N.lang] } : {}) }) : t('tour.c.fly1'); return { head: t('tour.cr.head'), lines: L, air };
 }
 function tourOverlay(show) {
@@ -3426,7 +3432,7 @@ function tourPaint(R) {   // compose one frame of the recording on a 2D canvas
   if (R.cap && R.capA > 0.01) { g.font = `600 ${H * 0.047}px ${F}`; const ls = tourWrap(g, R.cap, W * 0.86), lh = H * 0.062, y0 = H * 0.905 - up - (ls.length - 1) * lh; ls.forEach((l, j) => text(l, W / 2, y0 + j * lh, R.capA, `600 ${H * 0.047}px ${F}`)); }
   if (two && R.cap2A > 0.01) { let em = H * 0.033; g.font = `500 ${em}px ${F}`; const w = g.measureText(R.cap2).width; if (w > W * 0.9) em *= W * 0.9 / w; text(R.cap2, W / 2, H * 0.918, R.cap2A, `500 ${em}px ${F}`); }
   if (R.credA > 0.01) { const cr = rec.cred ||= tourCredits(plan), a = R.credA, x = W * 0.045; let y = H * 0.1; text(cr.head, x, y, a, `700 ${H * 0.03}px ${F}`, 'left', '#f0c879'); y += H * 0.045; g.font = `400 ${H * 0.0235}px ${F}`; for (const l of [...cr.lines, cr.air]) for (const ll of tourWrap(g, l, W * 0.62)) { text(ll, x, y, a, `400 ${H * 0.0235}px ${F}`, 'left'); y += H * 0.034; } }
-  g.shadowBlur = 0; text(t('tour.sim'), W * 0.012, H * 0.975, 0.78, `500 ${H * 0.019}px ${F}`, 'left'); text('Esri World Imagery · AWS Terrain Tiles · © OpenStreetMap' + (!plan.route && plan.place && thudTW(+plan.place.lat, +plan.place.lon) ? ' · 地形圖 © 內政部國土測繪中心' : ''), W * 0.988, H * 0.975, 0.78, `400 ${H * 0.017}px ${F}`, 'right');
+  g.shadowBlur = 0; text(t('tour.sim'), W * 0.012, H * 0.975, 0.78, `500 ${H * 0.019}px ${F}`, 'left'); text('Esri World Imagery · AWS Terrain Tiles · © OpenStreetMap' + tourTopoFoot(plan), W * 0.988, H * 0.975, 0.78, `400 ${H * 0.017}px ${F}`, 'right');
   if (R.fade > 0.003) { g.globalAlpha = R.fade; g.fillStyle = '#000'; g.fillRect(0, 0, W, H); } g.globalAlpha = 1;
 }
 function tourAfterRender() { const R = TOUR.run, rec = TOUR.rec; if (R && rec?.on) { if (!R.warm) tourPaint(R); else { const g = rec.g; g.fillStyle = '#000'; g.fillRect(0, 0, rec.w, rec.h); }
@@ -3645,7 +3651,7 @@ async function tourAutoSet(p) {
 /* ---------- the tour list inside the story card ---------- */
 function tourRow(p, tr, curated) {
   const m = curated ? tourMedia(p.id, tr.id) : null, mr = curated ? tourMedia(p.id, tr.id, 'real') : null;
-  return `<div class="trow"><i>${TOUR_ICON[tr.theme] || '◎'}</i><div><b>${esc(tourTxt(tr.title))}</b><span>${esc(t('tour.theme.' + tr.theme))} · 5:00${tr.tagline ? ' · ' + esc(tourTxt(tr.tagline)) : ''}</span></div><span class="tbtns">${mr ? `<button class="btn sm" data-video="${esc(tr.id)}" data-kind="real">▣ ${esc(t('tour.videoReal'))}</button>` : ''}${m ? `<button class="btn sm" data-video="${esc(tr.id)}">▣ ${esc(t('tour.video'))}</button>` : ''}<button class="btn sm primary" data-tour="${esc(tr.id)}">▶ ${esc(t('tour.live'))}</button></span></div>`;
+  return `<div class="trow"><i>${TOUR_ICON[tr.theme] || '◎'}</i><div><b>${esc(tourTxt(tr.title))}</b><span>${esc(t('tour.theme.' + tr.theme))} · ${tr.dur ? tourClock(tr.dur) : '5:00'}${tr.tagline ? ' · ' + esc(tourTxt(tr.tagline)) : ''}</span></div><span class="tbtns">${mr ? `<button class="btn sm" data-video="${esc(tr.id)}" data-kind="real">▣ ${esc(t('tour.videoReal'))}</button>` : ''}${m ? `<button class="btn sm" data-video="${esc(tr.id)}">▣ ${esc(t('tour.video'))}</button>` : ''}<button class="btn sm primary" data-tour="${esc(tr.id)}">▶ ${esc(t('tour.live'))}</button></span></div>`;
 }
 async function renderStoryTours(P) {
   const el = $('#stTours'); if (!el) return; const alive = () => $('#stTours') === el && APP.place === P && !$('#card').hidden;
@@ -5400,16 +5406,33 @@ const THUD = { mode: THUD_MODES.includes(thudLS) ? thudLS : thudLS === '0' ? 'of
 const THUD_RED = '#ff3b30', THUD_F = '"Noto Sans TC","PingFang TC","Microsoft JhengHei","Noto Sans",system-ui,sans-serif';
 const thudMX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
 const thudMY = (lat, z) => (1 - Math.log(Math.tan(Math.PI / 4 + clamp(lat, -85, 85) * rad / 2)) / Math.PI) / 2 * 256 * 2 ** z;
-function thudTile(z, x, y, topo) {
-  const n = 2 ** z; if (y < 0 || y >= n) return null; x = ((x % n) + n) % n; const k = (topo ? 't' : '') + z + '/' + x + '/' + y; let im = THUD.tiles.get(k);
-  if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.src = topo ? THUD_TOPO(z, x, y) : IMG_URL(z, x, y); THUD.tiles.set(k, im); if (THUD.tiles.size > 900) THUD.tiles.delete(THUD.tiles.keys().next().value); }
+function thudTile(z, x, y, topo) {   // topo: a topographic source (THUD_SRC) or nothing for the satellite picture
+  const n = 2 ** z; if (y < 0 || y >= n) return null; x = ((x % n) + n) % n; const k = (topo ? topo.id : '') + z + '/' + x + '/' + y; let im = THUD.tiles.get(k);
+  if (!im) { im = new Image(); im.crossOrigin = 'anonymous'; im.src = topo ? topo.url(z, x, y) : IMG_URL(z, x, y); THUD.tiles.set(k, im); if (THUD.tiles.size > 900) THUD.tiles.delete(THUD.tiles.keys().next().value); }
   return im.complete && im.naturalWidth ? im : null;
 }
 /* Taiwan (2026-12-06): the locator turns between the satellite picture and the topographic map of the National Land Surveying and Mapping
    Center (臺灣通用電子地圖, contours and names; open data, 政府資料開放授權條款), about 11 s each with a one-second cross-fade */
 const THUD_TOPO = (z, x, y) => `https://wmts.nlsc.gov.tw/wmts/EMAP5_OPENDATA/default/GoogleMapsCompatible/${z}/${y}/${x}`;
 const thudTW = (lat, lon) => lat > 21.5 && lat < 26.6 && lon > 118 && lon < 122.5;
-function thudTopoMix(R, lat, lon) { if (!thudTW(lat, lon)) return 0; const ph = ((R.t || 0) % 24 + 24) % 24; return clamp(Math.min(ph - 10.5, 23.5 - ph), 0, 1); }
+/* abroad (v50, 2026-12-08; the user 2026-12-06 20:37: other places use their own agencies' maps too): Japan — the 国土地理院 地理院タイル
+   (標準地図; 出典：国土地理院, shown while the map is on screen: the footer and the credits); elsewhere — OpenTopoMap (CC-BY-SA 3.0, ©
+   OpenTopoMap · © OpenStreetMap contributors; up to z17; a few tiles per film). Route films keep the satellite picture only. */
+const THUD_SRC = {
+  tw: { id: 't', url: THUD_TOPO, zh: '地形圖 © 內政部國土測繪中心', en: 'Topo map © NLSC', cr: ['地形圖：臺灣通用電子地圖 © 內政部國土測繪中心', 'Topographic map: Taiwan e-Map © National Land Surveying and Mapping Center'] },
+  jp: { id: 'j', url: (z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/std/${z}/${x}/${y}.png`, zh: '地形圖 出典：國土地理院', en: 'Topo map: GSI Japan', cr: ['地形圖：地理院タイル（標準地図）出典：國土地理院', 'Topographic map: GSI Tiles (standard map), source: Geospatial Information Authority of Japan'] },
+  otm: { id: 'o', url: (z, x, y) => `https://${'abc'[(x + y) % 3]}.tile.opentopomap.org/${z}/${x}/${y}.png`, zh: '地形圖 © OpenTopoMap', en: 'Topo map © OpenTopoMap', cr: ['地形圖：© OpenTopoMap（CC-BY-SA）· © OpenStreetMap 貢獻者', 'Topographic map: © OpenTopoMap (CC-BY-SA) · © OpenStreetMap contributors'] },
+};
+function thudTopoOf(plan, lat, lon) {   // the topographic map of a film's place (the plan's country from the build; Taiwan by its box)
+  if (thudTW(lat, lon)) return THUD_SRC.tw;
+  if (!plan || plan.route || !(Math.abs(lat) < 84)) return null;
+  const cc = thudGeo(plan)?.cc?.[0] || '';
+  // Japan: GSI tiles shown live on the website (their Q1-12: attribution only, no application); in a recorded film (a video, where the
+  // survey act may need an application) OpenTopoMap, like everywhere else
+  return cc === 'TW' ? null : cc === 'JP' && !TOUR.studio && !TOUR.rec ? THUD_SRC.jp : THUD_SRC.otm;
+}
+const thudTopoSrc = (R, lat, lon) => thudTopoOf(R?.plan, lat, lon);
+function thudTopoMix(R, lat, lon) { if (!thudTopoSrc(R, lat, lon)) return 0; const ph = ((R.t || 0) % 24 + 24) % 24; return clamp(Math.min(ph - 10.5, 23.5 - ph), 0, 1); }
 // the place's continent and country (from data/tours/index.json, written by the build from the ISO country of the place)
 function thudGeo(plan) { const e = TOUR.idx?.places?.[plan.place?.id]; return e?.geo || null; }
 
@@ -5554,7 +5577,7 @@ function thudPaint(g, W, H, R, dom) {
   // 3. satellite locator, top right: north up, the drone in the middle, its heading as a wedge
   const S = U * (mini ? 0.18 : 0.24), ex2 = U * (mini ? 0.042 : 0.05), x1 = W - pad - S, y1 = pad, span = clamp(Math.max(600, agl * 4), 400, 30000);
   panel(x1 - U * 0.006, y1 - U * 0.006, S + U * 0.012, S + ex2, U * 0.012);
-  thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, thudTopoMix(R, lat, lon));
+  thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, thudTopoMix(R, lat, lon), thudTopoSrc(R, lat, lon));
   txt(`${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}  ${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'E' : 'W'}`, x1 + S / 2, y1 + S + ex2 * 0.44, `700 ${U * 0.02 * q}px ${THUD_F}`, '#fff', 'center');
 
   // 4. the flight, below: the shot being flown in red, the shots already flown as a thin dashed line; the rest is not drawn, so passes that
@@ -5589,13 +5612,15 @@ function thudPaint(g, W, H, R, dom) {
 }
 
 /* the satellite inset: north up, the camera in the middle with its heading as a red wedge, magnetic north, a scale bar (on place and route films) */
-function thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, topo = 0) {
+function thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, topo = 0, src) {
+  if (src === undefined) src = thudTW(lat, lon) ? THUD_SRC.tw : null;   // callers of v49 (Taiwan) pass no source
   const mpp = 156543.03 * Math.cos(lat * rad), zf = clamp(Math.log2(mpp * S / span), 3, 17.4), z = Math.round(zf), k = 2 ** (zf - z);
   g.save(); try {
     g.beginPath(); g.rect(x1, y1, S, S); g.clip(); g.fillStyle = '#16324a'; g.fillRect(x1, y1, S, S);
     const cx = thudMX(lon, z), cy = thudMY(lat, z), half = S / 2 / k;
     let drawn = 0;   // topographic tiles drawn (none loaded yet, or refused: the label stays 衛星影像)
-    for (const [tp, al] of [[false, 1], [true, topo]]) {   // the satellite picture, then (Taiwan) the topographic map faded in over it
+    if (!src) topo = 0;
+    for (const [tp, al] of [[null, 1], [src, topo]]) {   // the satellite picture, then the topographic map (Taiwan, Japan, OpenTopoMap) faded in over it
       if (al < 0.01) continue; g.globalAlpha = a * al;
       for (let ty = Math.floor((cy - half) / 256); ty <= Math.floor((cy + half) / 256); ty++) for (let tx = Math.floor((cx - half) / 256); tx <= Math.floor((cx + half) / 256); tx++) {
         const im = thudTile(z, tx, ty, tp); if (im) { g.drawImage(im, x1 + S / 2 + (tx * 256 - cx) * k, y1 + S / 2 + (ty * 256 - cy) * k, 256 * k + 0.6, 256 * k + 0.6); if (tp) drawn++; }
@@ -5614,7 +5639,7 @@ function thudSat(g, x1, y1, S, U, q, a, lat, lon, hdg, span, mg, zh, txt, topo =
     }
     const bar = [50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find(m => m / (span / S) > S * 0.22) || 50000, bw = bar / (span / S);
     g.fillStyle = '#fff'; g.fillRect(x1 + U * 0.012, y1 + S - U * 0.018, bw, Math.max(2, U / 300)); txt(bar >= 1000 ? bar / 1000 + ' km' : bar + ' m', x1 + U * 0.012 + bw + U * 0.008, y1 + S - U * 0.017, `600 ${U * 0.016 * q}px ${THUD_F}`);
-    if (thudTW(lat, lon)) for (const [label, al] of [[zh ? '衛星影像' : 'Satellite', 1 - topo], [zh ? '地形圖' : 'Topo map', topo]]) {   // which picture this is (the map's credit: the film's footer, and on the screen the page's credits)
+    if (src) for (const [label, al] of [[zh ? '衛星影像' : 'Satellite', 1 - topo], [zh ? '地形圖' : 'Topo map', topo]]) {   // which picture this is (the map's credit: the film's footer, and on the screen the page's credits)
       if (al < 0.02) continue; g.globalAlpha = a * al; txt(label, x1 + S - U * 0.01, y1 + S - U * 0.04, `700 ${U * 0.017 * q}px ${THUD_F}`, '#fff', 'right');   // bottom right, above the scale; clear of N and the magnetic north
     }
   } finally { g.restore(); g.globalAlpha = a; }
@@ -6158,7 +6183,7 @@ function photoPlate(g, W, H, F, ph, a, fit) {   // the photo's name and credit, 
 /* ---------- the cloud card: CWA satellite cloud image of Taiwan (open data O-C0042-008 visible light by day, O-C0042-002 infrared colour) ---------- */
 const CWA = { j: null, img: null, at: 0, busy: null, fail: -1e9 };
 function cwaAutoAt(shots, long, p) {   // a long film over Taiwan shows the card once: the first shot after the opening with room for it (shots: as in the script)
-  if (!long || !p || !thudTW(+p.lat, +p.lon)) return -1;
+  if (!long || !p || !cloudSrc(+p.lat, +p.lon)) return -1;   // v50: a long film anywhere a geostationary satellite sees
   return shots.findIndex((s, i) => i > 0 && s.move !== 'photo' && !Number.isInteger(s.photo) && !s.chapter && +s.dur >= 12);
 }
 const cwaAuto = plan => cwaAutoAt(plan.shots.map(s => s.raw || {}), plan.long, plan.place);
@@ -6175,8 +6200,9 @@ function cwaLoad(force) {
   }).catch(() => { CWA.fail = performance.now(); return null; }).finally(() => { CWA.busy = null; });
   return CWA.busy;
 }
-async function cwaReady(tour, p, ms = 20000) { if (cwaWants(tour, p)) await Promise.race([cwaLoad(), sleep(ms)]); }   // the Studio waits for it before a film that shows it
+async function cwaReady(tour, p, ms = 20000) { if (cwaWants(tour, p)) await Promise.race([p ? cloudLoad(p) : cwaLoad(), sleep(ms)]); }   // the Studio waits for it before a film that shows it
 function cwaPaint(g, W, H, R, F, s, since, left) {
+  const pp = R.plan.place; if (pp && cloudSrc(+pp.lat, +pp.lon) !== 'cwa') return cloudPaint(g, W, H, R, F, s, since, left);   // abroad (v50)
   const im = CWA.img, J = CWA.j; if (!im || !J) { cwaLoad(); return; }
   const end = s.raw?.cloud ? s.dur : Math.min(s.dur, 12.5), a = clamp(Math.min((since - 1.0) / 0.6, (end - since - 0.4) / 0.6, (left - 0.4) / 0.6), 0, 1); if (a < 0.01) return;
   const x = W * 0.03, w = W * 0.21, pad = H * 0.012, iw = w - 2 * pad, ih = H * 0.29, y = H * 0.355;
@@ -6192,6 +6218,104 @@ function cwaPaint(g, W, H, R, F, s, since, left) {
         g.fillStyle = THUD_RED; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, H / 400); g.beginPath(); g.arc(qx, qy, r, 0, Math.PI * 2); g.fill(); g.stroke();
         const nm = p.zh || p.name || '', right = qx < x + pad + iw * 0.62; g.font = `700 ${H * 0.019}px ${F}`; g.textAlign = right ? 'left' : 'right'; g.lineWidth = H / 260; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(nm, qx + (right ? 1 : -1) * r * 1.8, qy); g.fillStyle = '#fff'; g.fillText(nm, qx + (right ? 1 : -1) * r * 1.8, qy);
       } }
+    longText(g, lines, x + pad, y + pad + ih + pad * 0.5 + lh / 2, lh, iw);
+  } finally { g.restore(); }
+}
+
+/* ---------- abroad (v50, 2026-12-08; the user 2026-12-06 20:37 「衛星雲圖 等等」): the same card from the geostationary satellite that sees the
+   place, about 25° of longitude around it: Himawari-9 (JMA) and GOES-East / GOES-West (NOAA) through NASA GIBS (WMTS, Web Mercator, zoom 4;
+   visible light while the sun is up there, infrared otherwise; NOAA and JMA ask for attribution, GIBS for an acknowledgement), Meteosat
+   (EUMETSAT EUMETView WMS, MTG infrared, an image at least an hour old; EUMETSAT's Core products are free with the credit "Contains modified
+   EUMETSAT Meteosat data <year>"). Taiwan keeps the CWA card above. ---------- */
+function cloudSrc(lat, lon) {
+  if (thudTW(lat, lon)) return 'cwa'; if (!(Math.abs(lat) <= 70) || !Number.isFinite(lon)) return null;
+  return lon >= 70 || lon < -170 ? 'himawari' : lon < -110 ? 'goes-west' : lon < -30 ? 'goes-east' : 'meteosat';
+}
+const CLOUD_SAT = {
+  himawari: { zh: '日本氣象廳 向日葵9號', en: 'JMA Himawari-9', vis: 'Himawari_AHI_Band3_Red_Visible_1km', ir: 'Himawari_AHI_Band13_Clean_Infrared' },
+  'goes-east': { zh: '美國國家海洋暨大氣總署 GOES-East', en: 'NOAA GOES-East', vis: 'GOES-East_ABI_Band2_Red_Visible_1km', ir: 'GOES-East_ABI_Band13_Clean_Infrared' },
+  'goes-west': { zh: '美國國家海洋暨大氣總署 GOES-West', en: 'NOAA GOES-West', vis: 'GOES-West_ABI_Band2_Red_Visible_1km', ir: 'GOES-West_ABI_Band13_Clean_Infrared' },
+  meteosat: { zh: '歐洲氣象衛星組織 Meteosat', en: 'EUMETSAT Meteosat' },
+};
+const cloudEumetLine = t => `Contains modified EUMETSAT Meteosat data ${String(t || new Date().toISOString()).slice(0, 4)}`;
+function cloudCredit(lat, lon) {   // [zh, en] for the film's end credits
+  const k = cloudSrc(lat, lon); if (!k) return null; if (k === 'cwa') return ['衛星雲圖：交通部中央氣象署', 'cloud image: Central Weather Administration'];
+  if (k === 'meteosat') return [`衛星雲圖：${cloudEumetLine()}（歐洲氣象衛星組織 EUMETView）`, `cloud image: ${cloudEumetLine()} (EUMETView)`];
+  const c = CLOUD_SAT[k]; return [`衛星雲圖：${c.zh}（經 NASA GIBS）`, `cloud image: ${c.en}, imagery from NASA's Global Imagery Browse Services (GIBS)`];
+}
+function cloudSunAlt(lat, lon, d) {   // the sun's height above the horizon there at time d (degrees; about ±1°, enough to choose visible or infrared)
+  const r = Math.PI / 180, n = (d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5, dec = -23.44 * Math.cos(2 * Math.PI * (n + 10) / 365), H = (d.getUTCHours() * 15 + d.getUTCMinutes() / 4 + lon - 180) * r;
+  return Math.asin(Math.sin(lat * r) * Math.sin(dec * r) + Math.cos(lat * r) * Math.cos(dec * r) * Math.cos(H)) / r;
+}
+function cloudImg(url, ms = 15000) {
+  return new Promise(ok => { const im = new Image(), to = setTimeout(() => ok(null), ms); im.crossOrigin = 'anonymous'; im.onload = () => { clearTimeout(to); ok(im.naturalWidth ? im : null); }; im.onerror = () => { clearTimeout(to); ok(null); }; im.src = url; });
+}
+function cloudFull(g, cw, ch) {   // the picture is there: most of the card is not the empty background (a time not yet published draws nothing)
+  try { const d = g.getImageData(0, 0, cw, ch).data; let n = 0, m = 0; for (let i = 0; i < d.length; i += 4 * 37) { m++; if (!(d[i] === 11 && d[i + 1] === 26 && d[i + 2] === 38)) n++; } return n / m > 0.6; } catch (e) { return false; }
+}
+const CLOUD_W = 512, CLOUD_H = 436;
+function cloudStretch(g, cw, ch) {   // the visible band is plain reflectance, dim in winter and at a low sun: brightened the way weather pages show it (99.5% point to white, gamma 0.6)
+  try {
+    const im = g.getImageData(0, 0, cw, ch), d = im.data, h = new Uint32Array(256), bg = i => d[i] === 11 && d[i + 1] === 26 && d[i + 2] === 38; let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (!bg(i)) { h[d[i]]++; n++; }
+    let c = 0, p = 255; for (let v = 0; v < 256; v++) { c += h[v]; if (c >= n * 0.995) { p = Math.max(v, 40); break; } }
+    const lut = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) lut[v] = 240 * Math.min(1, v / p) ** 0.6;
+    for (let i = 0; i < d.length; i += 4) if (!bg(i)) { d[i] = lut[d[i]]; d[i + 1] = lut[d[i + 1]]; d[i + 2] = lut[d[i + 2]]; }
+    g.putImageData(im, 0, 0);
+  } catch (e) { }
+}
+async function cloudGibs(k, lat, lon) {
+  const c = CLOUD_SAT[k], z = 4, cx = thudMX(lon, z), cy = thudMY(lat, z), w = 25 / 360 * 256 * 2 ** z, h = w * CLOUD_H / CLOUD_W, sc = CLOUD_W / w;
+  for (let back = 0; back < 6; back++) {   // the newest 10-minute picture at least 40 minutes old, else 20 minutes earlier each try
+    const t = new Date(Math.floor((Date.now() - (40 + back * 20) * 60e3) / 600e3) * 600e3), ir = cloudSunAlt(lat, lon, t) < 8, ts = t.toISOString().slice(0, 17) + '00Z';
+    const L = ir ? c.ir : c.vis, tms = ir ? 'GoogleMapsCompatible_Level6' : 'GoogleMapsCompatible_Level7';
+    const cv = document.createElement('canvas'); cv.width = CLOUD_W; cv.height = CLOUD_H; const g = cv.getContext('2d'); g.fillStyle = 'rgb(11,26,38)'; g.fillRect(0, 0, CLOUD_W, CLOUD_H);
+    const jobs = []; let ok = 0, need = 0;
+    for (let ty = Math.max(0, Math.floor((cy - h / 2) / 256)); ty <= Math.min(15, Math.floor((cy + h / 2) / 256)); ty++) for (let tx = Math.floor((cx - w / 2) / 256); tx <= Math.floor((cx + w / 2) / 256); tx++) {
+      need++; const xx = ((tx % 16) + 16) % 16;
+      jobs.push(cloudImg(`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${L}/default/${ts}/${tms}/${z}/${ty}/${xx}.png`).then(im => { if (im) { g.drawImage(im, (tx * 256 - (cx - w / 2)) * sc, (ty * 256 - (cy - h / 2)) * sc, 256 * sc + 0.5, 256 * sc + 0.5); ok++; } }));
+    }
+    await Promise.all(jobs);
+    if (ok === need && cloudFull(g, CLOUD_W, CLOUD_H)) { if (!ir) cloudStretch(g, CLOUD_W, CLOUD_H); return { cv, j: { src: k, ir, time: ts } }; }
+  }
+  return null;
+}
+async function cloudEumet(lat, lon) {
+  const E = 6378137, w = 25 * Math.PI / 180 * E, h = w * CLOUD_H / CLOUD_W, x = lon * Math.PI / 180 * E, y = Math.log(Math.tan(Math.PI / 4 + clamp(lat, -85, 85) * Math.PI / 360)) * E;
+  const bbox = [x - w / 2, y - h / 2, x + w / 2, y + h / 2].map(Math.round).join(',');
+  for (let back = 0; back < 4; back++) {   // at least an hour old (EUMETSAT: free and unrestricted), 10-minute pictures
+    const t = new Date(Math.floor((Date.now() - (70 + back * 20) * 60e3) / 600e3) * 600e3), ts = t.toISOString().slice(0, 17) + '00Z';
+    const im = await cloudImg(`https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=mtg_fd:ir105_hrfi&styles=&crs=EPSG:3857&bbox=${bbox}&width=${CLOUD_W}&height=${CLOUD_H}&format=image/png&time=${ts}`, 20000);
+    if (!im) continue;
+    const cv = document.createElement('canvas'); cv.width = CLOUD_W; cv.height = CLOUD_H; const g = cv.getContext('2d'); g.fillStyle = 'rgb(11,26,38)'; g.fillRect(0, 0, CLOUD_W, CLOUD_H); g.drawImage(im, 0, 0, CLOUD_W, CLOUD_H);
+    if (cloudFull(g, CLOUD_W, CLOUD_H)) return { cv, j: { src: 'meteosat', ir: true, time: ts } };
+  }
+  return null;
+}
+const CLDCARD = new Map();
+function cloudLoad(p, force) {   // the cloud picture of a place (Taiwan: the CWA card), loaded once per quarter hour
+  const lat = +p.lat, lon = +p.lon, k = cloudSrc(lat, lon); if (!k) return Promise.resolve(null); if (k === 'cwa') return cwaLoad(force);
+  const key = k + ':' + (p.id || lat + ',' + lon); let E = CLDCARD.get(key); if (!E) CLDCARD.set(key, E = { img: null, j: null, at: 0, busy: null, fail: -1e9 });
+  if (E.busy) return E.busy; if (!force && E.img && performance.now() - E.at < 15 * 60e3) return Promise.resolve(E.img);
+  if (!force && performance.now() - E.fail < 60e3) return Promise.resolve(E.img);
+  E.busy = (k === 'meteosat' ? cloudEumet(lat, lon) : cloudGibs(k, lat, lon)).then(r => { if (!r) throw new Error('no cloud image'); E.img = r.cv; E.j = r.j; E.at = performance.now(); return r.cv; })
+    .catch(() => { E.fail = performance.now(); return null; }).finally(() => { E.busy = null; });
+  return E.busy;
+}
+function cloudPaint(g, W, H, R, F, s, since, left) {
+  const p = R.plan.place, k = cloudSrc(+p.lat, +p.lon), E = k && CLDCARD.get(k + ':' + (p.id || +p.lat + ',' + +p.lon)); if (!E?.img) { cloudLoad(p); return; }
+  const end = s.raw?.cloud ? s.dur : Math.min(s.dur, 12.5), a = clamp(Math.min((since - 1.0) / 0.6, (end - since - 0.4) / 0.6, (left - 0.4) / 0.6), 0, 1); if (a < 0.01) return;
+  const J = E.j, im = E.img, x = W * 0.03, w = W * 0.21, pad = H * 0.012, iw = w - 2 * pad, ih = iw * CLOUD_H / CLOUD_W, y = H * 0.355;
+  const tz = Number(R.plan.set?.drama?.tz), d = new Date(J.time), hm = dd => `${String(dd.getUTCHours()).padStart(2, '0')}:${String(dd.getUTCMinutes()).padStart(2, '0')}`;
+  const ut = `${J.time.slice(0, 10).replace(/-/g, '/')} ${hm(d)} UTC`, loc = Number.isFinite(tz) ? hm(new Date(d.getTime() + tz * 3600e3)) : '';
+  const c = CLOUD_SAT[J.src], cred = J.src === 'meteosat' ? cloudEumetLine(J.time) : `${c.zh} · NASA GIBS`;
+  const lines = [[`衛星雲圖 · ${J.ir ? '紅外線' : '可見光'}`, `700 ${H * 0.024}px ${F}`, '#fff'], [`Satellite cloud image · ${J.ir ? 'infrared' : 'visible'}`, `400 ${H * 0.018}px ${F}`, 'rgba(255,255,255,.88)'],
+    [`${ut}${loc ? `（當地 ${loc}）` : ''} 觀測`, `600 ${H * 0.017}px ${F}`, '#f0c879'], [cred, `400 ${H * 0.0155}px ${F}`, 'rgba(255,255,255,.78)']];
+  const lh = H * 0.031, h = ih + 2 * pad + lines.length * lh + pad * 0.5; g.save(); try {
+    longCard(g, x, y, w, h, H * 0.014, a * 0.92); g.globalAlpha = a; g.drawImage(im, 0, 0, CLOUD_W, CLOUD_H, x + pad, y + pad, iw, ih);
+    const qx = x + pad + iw / 2, qy = y + pad + ih / 2, r = H * 0.008;   // the place is in the middle of the picture
+    g.fillStyle = THUD_RED; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.5, H / 400); g.beginPath(); g.arc(qx, qy, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    const nm = p.zh || p.name || ''; g.font = `700 ${H * 0.019}px ${F}`; g.textAlign = 'left'; g.lineWidth = H / 260; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(nm, qx + r * 1.8, qy); g.fillStyle = '#fff'; g.fillText(nm, qx + r * 1.8, qy);
     longText(g, lines, x + pad, y + pad + ih + pad * 0.5 + lh / 2, lh, iw);
   } finally { g.restore(); }
 }
@@ -6387,5 +6511,5 @@ const noSeaPlane = p => !!(p && NO_SEA_PLANE.has(p.id));
    brown of bare lava with the same brightness; red roofs, red soil and purple flowers are other colours and stay. */
 TERRAIN_U.uFalseCol = { value: 0 };
 
-window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
+window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
