@@ -265,11 +265,12 @@ function terrainMaterial(tex) {
     Object.assign(sh.uniforms, TERRAIN_U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTN; varying vec3 vTW; uniform float uCurv;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTN = normal; vTW = position; transformed.y -= uCurv * dot(position.xz - cameraPosition.xz, position.xz - cameraPosition.xz);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vTN; varying vec3 vTW; uniform float uSeaCut, uFalseCol; uniform vec3 uSun; uniform float uRelief; uniform vec3 uTint; uniform vec4 uSeason; uniform vec2 uSnow; uniform float uWet, uWaterLevel, uUnder, uTime; uniform vec4 uCloud; uniform vec2 uCloudOff; uniform float uCloudShade; uniform vec4 uLamp, uLampDir; uniform float uLampI; uniform sampler2D uShTex; uniform vec4 uShRect; uniform float uShOn, uShN, uShG;
+      varying vec3 vTN; varying vec3 vTW; uniform float uSeaCut, uFalseCol; uniform sampler2D uSeaMask; uniform vec4 uSeaMaskR; uniform vec3 uSun; uniform float uRelief; uniform vec3 uTint; uniform vec4 uSeason; uniform vec2 uSnow; uniform float uWet, uWaterLevel, uUnder, uTime; uniform vec4 uCloud; uniform vec2 uCloudOff; uniform float uCloudShade; uniform vec4 uLamp, uLampDir; uniform float uLampI; uniform sampler2D uShTex; uniform vec4 uShRect; uniform float uShOn, uShN, uShG;
       float th(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float tn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(th(i), th(i + vec2(1,0)), f.x), mix(th(i + vec2(0,1)), th(i + vec2(1,1)), f.x), f.y); }
       float cfbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * tn(p); p *= 2.03; a *= 0.5; } return s; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+      if (uSeaCut > 0.5 && uSeaMaskR.w > 0.5 && vTW.y < 25.0) { vec2 mq = (vTW.xz - uSeaMaskR.xy) * uSeaMaskR.z; if (mq.x > 0.002 && mq.y > 0.002 && mq.x < 0.998 && mq.y < 0.998 && texture2D(uSeaMask, mq).r > 0.6) { vec3 mg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ms = mg.r + mg.g + mg.b; bool land = ms > 0.45 && mg.r > mg.b - 0.03; bool wet = ms < 0.35 || (mg.b > mg.r + 0.05 && ms < 1.3) || (mg.g > mg.r + 0.08 && mg.b > mg.r + 0.04 && ms < 1.3) || (mg.g > mg.r + 0.04 && mg.b > mg.r + 0.01 && ms < 0.7); if ((vTW.y < 3.0 && !land) || (wet && normalize(vTN).y > 0.8) || (ms < 0.35 && mg.b > mg.r + 0.01)) discard; } }
       if (uSeaCut > 0.5 && vTW.y < 14.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ss = sg.r + sg.g + sg.b; bool sea = ss < 0.16 || (sg.b > sg.r + 0.12 && sg.b > sg.g && ss < 0.9) || (sg.r < 0.2 && sg.b > sg.r + 0.05 && sg.b > sg.g + 0.015 && ss < 0.75); bool deep = vTW.y < 3.0 && ((sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.65 && ss < 0.6) || ss < 0.16); if (deep || (sea && normalize(vTN).y > 0.8)) discard; }
       if (uFalseCol > 0.5) { vec3 fg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float fw = smoothstep(0.06, 0.14, fg.r - fg.g) * smoothstep(0.0, 0.04, fg.b - fg.g); if (fw > 0.0) { float fl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(fl * 1.15, fl * 0.98, fl * 0.82), fw); } }
       {
@@ -3126,7 +3127,7 @@ function tourWarm(p) {
   const visit = n => { n.last = f; if (n.z < T.maxZ && T.dist(n, p) < n.size * T.factor) { if (!n.children) n.children = [0, 1, 2, 3].map(q => new TNode(n.z + 1, n.x * 2 + (q & 1), n.y * 2 + (q >> 1), n)); let ready = true; for (const c of n.children) { if (c.state === 0) T.request(c); if (c.state !== 2) { ready = false; if (c.state === 1) pending++; } } if (ready) for (const c of n.children) visit(c); } };
   for (const r of T.roots) if (r.state === 2) visit(r); return pending;
 }
-const tourBusy = () => TERRAIN.queue.size + TERRAIN.active + [...VEC.tiles.values()].filter(tl => tl.state === 1).length;
+const tourBusy = () => TERRAIN.queue.size + TERRAIN.active + [...VEC.tiles.values()].filter(tl => tl.state === 1).length + SEAMASK.fetching;   // + the sea mask's map tiles (95_seamask.js)
 
 /* ---------- environment for the film: light, weather, season (the viewer's own settings come back afterwards) ---------- */
 function tourEnv(time, weather, season) {
@@ -6341,10 +6342,19 @@ const STONE_SITES = {
   // 500 m of the citadel (13.16333 S 72.54556 W; the site's point is 2.7 km away, Aguas Calientes 2.3 km) they are granite blocks, walls
   // without roofs or windows, at most 6 m high.
   'unesco-274': { r: 500, at: [-13.16333, -72.54556], form: 'block', hMax: 6, tint: ['#a8a397', '#9d978b', '#b2ac9f', '#948e83', '#aaa498'] },
+  // Shirakawa-gō and Gokayama: the gasshō-zukuri houses, the subject of the film, were flat-topped grey boxes (morning check 2026-12-10).
+  // In the three villages (Ogimachi, Ainokura, Suganuma; points from Wikidata, each with its own radius) a house is a low wooden wall under
+  // a steep thatched gable roof (about 60 degrees) whose ridge runs along the house's long side, the eaves reaching down near the ground.
+  'unesco-734': { ats: [[36.2583, 136.9083, 900], [36.425, 136.9333, 350], [36.4056, 136.8861, 300]], form: 'gassho',
+    tint: ['#7c6a53', '#857158', '#74644e', '#8b775b', '#6f604c'], wall: '#4b3b2d', gable: '#5d4a38' },
 };
 function bldStone() { return (APP.place && STONE_SITES[APP.place.id]) || null; }
 /* within the site: measured from its own point (at: [lat, lon]) when it has one, else from the place's point (the local origin) */
 function stoneNear(S, cx, cz) {
+  if (S.ats) {                                   // several villages, each [lat, lon, radius in m]
+    const o = GEO.lat0 + ',' + GEO.lon0; if (S._o !== o) { S._xz = S.ats.map(([la, lo, r]) => [...toLocal(la, lo), r]); S._o = o; }
+    return S._xz.some(([x, z, r]) => Math.hypot(cx - x, cz - z) < r);
+  }
   if (!S.at) return Math.hypot(cx, cz) < S.r;
   const o = GEO.lat0 + ',' + GEO.lon0; if (S._o !== o) { S._xz = toLocal(S.at[0], S.at[1]); S._o = o; }
   return Math.hypot(cx - S._xz[0], cz - S._xz[1]) < S.r;
@@ -6357,6 +6367,7 @@ function stoneBuilding(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
     if (S.hMax) y1 = Math.min(y1, y0 + S.hMax);
     const h = y1 - y0; if (!(h > 0.5) || outer.length < 4) return false;
     if (S.form === 'apex' && h >= (S.apexMin || 20)) return stoneApex(S, outer, cx, cz, y0, y1, seed, P, N, U, C);
+    if (S.form === 'gassho') return stoneGassho(S, outer, y0, seed, P, N, U, C);
     const tiers = [];
     if (S.form === 'pyramid' && h >= 10) {
       const n = Math.max(3, Math.min(6, Math.round(h / 9))), body = h * 0.78;
@@ -6397,6 +6408,50 @@ function stoneApex(S, outer, cx, cz, y0, y1, seed, P, N, U, C) {
       for (const [x, y, z] of [[ax, y0, az], [bx, y0, bz], [cx, y1, cz]]) { lp.push(x, y, z); ln.push(nx / nl, ny / nl, nz / nl); lc.push(col.r * k, col.g * k, col.b * k); }
     }
     if (!lp.length) return false;
+    for (let i = 0; i < lp.length; i++) { P.push(lp[i]); N.push(ln[i]); C.push(lc[i]); }
+    for (let i = 0; i < lp.length / 3; i++) U.push(ROOF_UV[0], ROOF_UV[1]);
+    return true;
+  } catch { return false; }
+}
+
+/* a gasshō-zukuri house: the footprint's long axis (from the spread of its corners) carries the ridge; a box of low wooden walls, and over it
+   two thatch slopes at 60 degrees with eaves that overhang, closed by wooden gable triangles at the ends */
+function stoneGassho(S, outer, y0, seed, P, N, U, C) {
+  try {
+    const ring = outer.slice(0, -1), n = ring.length; if (n < 3) return false;
+    let mx = 0, mz = 0; for (const [x, z] of ring) { mx += x; mz += z; } mx /= n; mz /= n;
+    let sxx = 0, szz = 0, sxz = 0; for (const [x, z] of ring) { const dx = x - mx, dz = z - mz; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+    const th = 0.5 * Math.atan2(2 * sxz, sxx - szz); let ax = Math.cos(th), az = Math.sin(th);       // the long axis
+    let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [x, z] of ring) { const dx = x - mx, dz = z - mz, u = dx * ax + dz * az, v = -dx * az + dz * ax; u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    if (u1 - u0 < v1 - v0) { [ax, az] = [-az, ax]; [u0, u1, v0, v1] = [v0, v1, -u1, -u0]; }               // ridge along the longer side
+    const L = u1 - u0, W = v1 - v0; if (W < 3 || L < 3 || W > 40) return false;
+    const eave = Math.min(2.6, 1.2 + W * 0.06), ridge = eave + 0.87 * W, oh = 0.7, ve = (v0 + v1) / 2;
+    const at = (u, v, y) => [mx + u * ax - v * az, y0 + y, mz + u * az + v * ax];
+    const thatch = new THREE.Color(S.tint[seed % S.tint.length]), wall = new THREE.Color(S.wall), gable = new THREE.Color(S.gable);
+    const lp = [], ln = [], lc = [];
+    const quad = (a, b, c, d, col, k = 1) => {      // a b c d counter-clockwise seen from outside
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+      let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (const p of [a, b, c, a, c, d]) { lp.push(...p); ln.push(nx, ny, nz); lc.push(col.r * k, col.g * k, col.b * k); }
+    };
+    const tri = (a, b, c, col) => {
+      const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      let nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0]; const l = Math.hypot(nx, ny, nz) || 1;
+      for (const p of [a, b, c]) { lp.push(...p); ln.push(nx / l, ny / l, nz / l); lc.push(col.r, col.g, col.b); }
+    };
+    // walls
+    quad(at(u0, v0, 0), at(u1, v0, 0), at(u1, v0, eave), at(u0, v0, eave), wall);
+    quad(at(u1, v1, 0), at(u0, v1, 0), at(u0, v1, eave), at(u1, v1, eave), wall);
+    quad(at(u1, v0, 0), at(u1, v1, 0), at(u1, v1, eave), at(u1, v0, eave), wall);
+    quad(at(u0, v1, 0), at(u0, v0, 0), at(u0, v0, eave), at(u0, v1, eave), wall);
+    // gable ends (wooden triangles above the walls)
+    tri(at(u1, v0, eave), at(u1, v1, eave), at(u1, ve, ridge), gable);
+    tri(at(u0, v1, eave), at(u0, v0, eave), at(u0, ve, ridge), gable);
+    // the two thatch slopes, overhanging the walls and the gable ends
+    const dy = oh * 1.73, k = 0.92 + 0.16 * (seed % 3) / 2;
+    quad(at(u0 - oh, v0 - oh, eave - dy), at(u1 + oh, v0 - oh, eave - dy), at(u1 + oh, ve, ridge), at(u0 - oh, ve, ridge), thatch, k);
+    quad(at(u1 + oh, v1 + oh, eave - dy), at(u0 - oh, v1 + oh, eave - dy), at(u0 - oh, ve, ridge), at(u1 + oh, ve, ridge), thatch, k * 0.9);
     for (let i = 0; i < lp.length; i++) { P.push(lp[i]); N.push(ln[i]); C.push(lc[i]); }
     for (let i = 0; i < lp.length / 3; i++) U.push(ROOF_UV[0], ROOF_UV[1]);
     return true;
@@ -6484,6 +6539,7 @@ function lakeFadeMat(m) {
 function lakeFadeTick() {
   if (TERRAIN_U.uSeaCut) TERRAIN_U.uSeaCut.value = TOUR.on && APP.oceanNear ? 1 : 0;
   if (TERRAIN_U.uFalseCol) TERRAIN_U.uFalseCol.value = TOUR.on ? 1 : 0;
+  try { seaMaskTick(); } catch (e) { TERRAIN_U.uSeaMaskR.value.w = 0; APP.lastErr = 'sea mask: ' + (e?.message || e); }
   const v = LAKE_FADE.value; if (!v) return;
   if (!TOUR.on) { if (v.x < 1e9) v.set(1e9, 2e9, 1e9, 2e9); return; }
   const W = tileSize(VEC.z) * GEO.k * (VEC.radius >= 1 ? 1 : 0.5);          // the loaded tiles reach at least this far from the drone
@@ -6510,6 +6566,84 @@ const noSeaPlane = p => !!(p && NO_SEA_PLANE.has(p.id));
    carried the island's magenta, and the summit stayed pink. In a film a magenta pixel of the satellite picture is now drawn as the dull
    brown of bare lava with the same brightness; red roofs, red soil and purple flowers are other colours and stay. */
 TERRAIN_U.uFalseCol = { value: 0 };
+
+/* ---------- where the sea is, from the map (morning check 2026-12-10) ----------
+   The sea rule above goes by the colour of the satellite picture alone, and three films showed what it misses:
+   · Penghu (雞善嶼, 錠鉤嶼): coarser terrain tiles spread the islets' height 4–20 m over the sea between them, and the picture there is a dark
+     teal (18,36,39) or a near-black purple (30,20,28): dark flat slabs with blocky edges between the islands;
+   · Shoushan, off Xiziwan: the sea floor in the elevation data is 0 ± 1 m, a hair from the sea surface (0.25 m); seen from 1 km up and 2–4 km
+     away the two fight in the depth buffer, and the pale green of the muddy coastal water came through as long ovals on the sea;
+   · Kaohsiung harbour (Love Pier, Pier-2): the harbour is mapped as water (not as sea), its water surface fades out 1–2 km from the drone,
+     and beyond that the dark olive picture of the harbour (24,41,31) lay on uneven ground as black patches.
+   OpenStreetMap knows where the sea is. In a film near the sea, the sea and the low water joined to it (harbours, lagoons, fish ponds, river
+   mouths: water whose level is below 5 m) are painted into a mask 16 km across around the camera: the sea from the OpenFreeMap tiles at
+   zoom 12 (about 9 km each, no buildings, so small), and the water from the zoom-14 tiles the drone loads anyway (islets and piers exact).
+   Inside the mask, flat ground up to 25 m is not drawn where its picture looks like water (very dark; blue; the green-blue of muddy coastal
+   water; the dark olive of a harbour), nor ground lower than 3 m unless its picture is sand, rock or surf (not dark, not bluer than it is
+   red), nor — on any slope — ground whose picture is the near-black blue of deep water (the steep edges of those raised shelves, 13–16 m
+   high off the Giant's Causeway); the sea surface shows instead. Grey or brown rock, basalt columns at the shore (Giant's Causeway,
+   Penghu), tidal sand (Mont-Saint-Michel), surf, piers and islets keep their own picture. Outside the mask, and until its tiles are in,
+   the colour rule above works as before. */
+const SEAMASK = { S: 16000, N: 2048, cv: null, g: null, tex: null, cx: NaN, cz: NaN, geo: '', z12: new Map(), z14: new Map(), todo: [], full: false, up: false, upAt: 0, fetching: 0 };
+TERRAIN_U.uSeaMask = { value: null };
+TERRAIN_U.uSeaMaskR = { value: new THREE.Vector4(0, 0, 0, 0) };   // x, y: the mask's corner (local x, z); z: 1 / its size; w: 1 when in use
+function seaMaskTex() {
+  const M = SEAMASK; if (M.tex) return M.tex;
+  M.cv = document.createElement('canvas'); M.cv.width = M.cv.height = M.N; M.g = M.cv.getContext('2d'); M.g.fillStyle = '#000'; M.g.fillRect(0, 0, M.N, M.N);
+  const t = new THREE.CanvasTexture(M.cv); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  M.tex = t; TERRAIN_U.uSeaMask.value = t; return t;
+}
+function seaMaskPaint(b, polys, clear) {   // one tile's water into the mask, cut to the tile's square
+  const M = SEAMASK, g = M.g, k = M.N / M.S, ox = M.cx - M.S / 2, oz = M.cz - M.S / 2;
+  const x0 = (b.X0 - ox) * k, z0 = (b.Z0 - oz) * k, w = (b.X1 - b.X0) * k, h = (b.Z1 - b.Z0) * k;
+  if (x0 > M.N || z0 > M.N || x0 + w < 0 || z0 + h < 0) return;
+  g.save(); g.beginPath(); g.rect(x0, z0, w, h); g.clip();
+  if (clear) { g.fillStyle = '#000'; g.fillRect(x0, z0, w, h); }
+  g.fillStyle = '#fff';
+  for (const rings of polys) { g.beginPath(); for (const r of rings) { for (let i = 0; i < r.length; i++) { const X = (r[i][0] - ox) * k, Z = (r[i][1] - oz) * k; if (i) g.lineTo(X, Z); else g.moveTo(X, Z); } g.closePath(); } g.fill('evenodd'); }
+  g.restore();
+}
+async function seaMaskLoad12(x, y) {
+  const M = SEAMASK, key = x + '/' + y, geo = M.geo; M.z12.set(key, { state: 1 }); M.fetching++;
+  try {
+    const u = VEC.url.replace('{z}', 12).replace('{x}', x).replace('{y}', y);
+    const r = await fetch(u, { credentials: 'omit' }); if (!r.ok) throw new Error('MVT ' + r.status);
+    let buf = await r.arrayBuffer(); const b8 = new Uint8Array(buf);
+    if (b8[0] === 0x1f && b8[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    if (geo !== M.geo) return;                                         // another place was loaded meanwhile
+    const L = decodeMVT(buf, ['water']), wl = L.water, b = tileBounds(12, x, y), W = b.X1 - b.X0, polys = [];
+    if (wl) for (const f of wl.features) { if (f.type !== 3 || f.props.class !== 'ocean') continue; for (const poly of polygonsOf(f.rings)) polys.push(poly.map(rg => rg.map(p => [b.X0 + p[0] / wl.extent * W, b.Z0 + p[1] / wl.extent * W]))); }
+    M.z12.set(key, { state: 2, b, polys }); M.full = true;
+  } catch (e) { if (geo === M.geo) M.z12.set(key, { state: 3 }); }
+  finally { M.fetching--; }
+}
+function seaMaskTick() {
+  const M = SEAMASK, R = TERRAIN_U.uSeaMaskR.value;
+  if (!(TOUR.on && APP.oceanNear) || !VEC.url || typeof document === 'undefined') { R.w = 0; return; }
+  seaMaskTex();
+  const geo = GEO.mx0 + ',' + GEO.my0;
+  if (geo !== M.geo) { M.geo = geo; M.z12.clear(); M.z14.clear(); M.todo.length = 0; M.cx = NaN; }
+  const px = camera.position.x, pz = camera.position.z;
+  if (!(Math.abs(px - M.cx) < M.S / 4 && Math.abs(pz - M.cz) < M.S / 4)) { M.cx = Math.round(px / 250) * 250; M.cz = Math.round(pz / 250) * 250; M.full = true; }
+  // the zoom-12 sea for twice the mask's size around the camera, so that moving the mask finds it already loaded
+  const [ax, ay] = localToTile(px - M.S, pz - M.S, 12), [bx, by] = localToTile(px + M.S, pz + M.S, 12);
+  for (let y = Math.floor(ay); y <= Math.floor(by); y++) for (let x = Math.floor(ax); x <= Math.floor(bx); x++) if (!M.z12.has(x + '/' + y) && M.fetching < 4) seaMaskLoad12(x, y);
+  // the zoom-14 water the drone has loaded: the sea, and water below 5 m (harbours, lagoons, ponds, river mouths)
+  for (const [key, t] of VEC.tiles) {
+    if (t.state !== 2 || !t.waterPolys || M.z14.has(key)) continue;
+    const polys = t.waterPolys.filter(w => w.cls === 'ocean' || (w.cls !== 'swimming_pool' && w.level < 5)).map(w => w.rings);
+    M.z14.set(key, { b: tileBounds(VEC.z, t.x, t.y), polys }); M.todo.push(key);
+  }
+  if (M.full) {
+    M.full = false; M.todo.length = 0; M.g.fillStyle = '#000'; M.g.fillRect(0, 0, M.N, M.N);
+    for (const e of M.z12.values()) if (e.state === 2 && e.polys.length) seaMaskPaint(e.b, e.polys, false);
+    for (const e of M.z14.values()) seaMaskPaint(e.b, e.polys, true);
+    M.tex.needsUpdate = true; M.upAt = performance.now(); M.up = false;
+    R.set(M.cx - M.S / 2, M.cz - M.S / 2, 1 / M.S, 1);
+  } else if (M.todo.length) { for (const key of M.todo) { const e = M.z14.get(key); if (e) seaMaskPaint(e.b, e.polys, true); } M.todo.length = 0; M.up = true; }
+  if (M.up && performance.now() - M.upAt > 300) { M.tex.needsUpdate = true; M.upAt = performance.now(); M.up = false; }
+  R.w = 1;
+}
 
 window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
