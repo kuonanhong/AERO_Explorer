@@ -334,10 +334,12 @@ data/tours/tw-397000000a_000586.json
 data/tours/tw-397000000a_000625.json
 data/tours/tw-397000000a_000637.json
 data/tours/tw-a15010100h_000041.json
+data/tours/tw-x-agongdian.json
 data/tours/tw-x-baolai.json
 data/tours/tw-x-beidawu.json
 data/tours/tw-x-chengcing-lake.json
 data/tours/tw-x-dalongtian-park.json
+data/tours/tw-x-gangshan.json
 data/tours/tw-x-green-island.json
 data/tours/tw-x-guanyin-dashe.json
 data/tours/tw-x-guoling-park.json
@@ -395,6 +397,7 @@ data/tours/unesco-609.json
 data/tours/unesco-637.json
 data/tours/unesco-64.json
 data/tours/unesco-640.json
+data/tours/unesco-662.json
 data/tours/unesco-672.json
 data/tours/unesco-715.json
 data/tours/unesco-734.json
@@ -423,10 +426,12 @@ data/tours_long/tw-397000000a_000056.json
 data/tours_long/tw-397000000a_000586.json
 data/tours_long/tw-397000000a_000625.json
 data/tours_long/tw-397000000a_000637.json
+data/tours_long/tw-x-agongdian.json
 data/tours_long/tw-x-baolai.json
 data/tours_long/tw-x-beidawu.json
 data/tours_long/tw-x-chengcing-lake.json
 data/tours_long/tw-x-dalongtian-park.json
+data/tours_long/tw-x-gangshan.json
 data/tours_long/tw-x-green-island.json
 data/tours_long/tw-x-guanyin-dashe.json
 data/tours_long/tw-x-guoling-park.json
@@ -444,6 +449,7 @@ data/tours_long/unesco-1248.json
 data/tours_long/unesco-252.json
 data/tours_long/unesco-547.json
 data/tours_long/unesco-640.json
+data/tours_long/unesco-662.json
 data/tours_long/unesco-734.json
 data/tours_long/unesco-818.json
 i18n/ar.json
@@ -1309,6 +1315,7 @@ studio/aero_fetch.py
 studio/build_catalogue.py
 studio/studio.py
 sw.js
+tours_contest/studio-log.txt
 upload-aero-v7.sh
 vendor/3d-tiles-renderer/LICENSE
 vendor/3d-tiles-renderer/src/base/TilesRendererBase.js

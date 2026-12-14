@@ -1,0 +1,5 @@
+18:44:35 AERO Studio: 1 tour(s) to record, 1280x720 at 8 Mbit/s — about 0.1 hours. Output: /Users/kuonanhong/Downloads/115年無人機巡邏檢查應用班第01期(嘉義太保)/無人機模擬操控網頁版遊戲_v7/tours_contest
+18:44:35 Frame by frame: every frame is 1/30 s of the film however long it takes to draw (a heavy scene takes longer to record, it does not stutter); each film gets its music right after it.
+18:44:35 Recording only while the computer is not in use: a film starts after 10 minutes without keyboard or mouse (now: 0 min); no new film after 22:15
+18:44:35 Opening Google Chrome — keep that window open and visible; do not minimise it.
+18:44:36   18:44 the computer is in use (keyboard or mouse 0 min ago): recording starts after 10 minutes without them

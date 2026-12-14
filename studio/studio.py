@@ -20,6 +20,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__)); V7 = os.path.dirname(HERE)
 OUT = os.path.join(V7, 'tours_out'); WORK = os.path.join(HERE, 'work')
+# 2026-12-13 (the user: a contest copy of 〈淡江大橋：穿過塔心的光〉): AERO_STUDIO_CONTEST=<folder> records into that folder instead of tours_out,
+# with the page's clean picture (no instruments, insets, captions or author credits), and touches nothing of the film package or the site's
+# media lists: no package reads or moves, no rollback notes, no web copies, no media-local.json.
+CONTEST = os.path.abspath(os.environ['AERO_STUDIO_CONTEST']) if os.environ.get('AERO_STUDIO_CONTEST') else ''
+if CONTEST: OUT = CONTEST; WORK = os.path.join(CONTEST, 'work')
 STATE = {'jobs': [], 'opts': {}, 'done': threading.Event(), 'results': [], 'last': time.time(), 'log': None, 'skip': set(), 'total': 0, 'attempted': set(), 'lost': None, 'stuttered': set()}
 GATE = (12, 0.8)   # a recording is made again once when it has this many seconds below 20 frames a second, or a jump this long (seconds) (the user, 2026-11-29)
 
@@ -313,6 +318,7 @@ PER_EVENING = {'tw': int(os.environ.get('AERO_TW_PER_EVENING') or 1), 'world': i
 LONG_PER_EVENING = {'tw': int(os.environ.get('AERO_LONG_TW_PER_EVENING') or 1), 'world': int(os.environ.get('AERO_LONG_WORLD_PER_EVENING') or 1)}
 def is_tw(place): return str(place).startswith('tw-')
 PKG = os.path.join(os.path.dirname(V7), 'AERO導覽影片_20景點80部')
+if CONTEST: PKG = os.path.join(CONTEST, '_no_package')      # a folder that does not exist: every package read finds nothing, nothing is moved there
 
 
 def look():
@@ -428,6 +434,7 @@ def one_run(allj, todo, limit):
 try:
     sys.path.insert(0, os.path.join(PKG, '_tools')); import rollback_partial as _rb    # 2026-12-03: an interrupted re-recording is undone next time
 except Exception: _rb = None
+if CONTEST: _rb = None
 
 
 def set_aside_old(name, since):
@@ -831,7 +838,7 @@ def main():
     w, h = (int(x) for x in args.size.lower().split('x'))
     if args.start: STATE['min'] = 50_000                      # partial test recordings are small
     if args.long:                                             # long editions: their own folder, never mixed with the daily films
-        OUT = os.path.join(V7, 'tours_out', 'long'); os.makedirs(OUT, exist_ok=True); allj = long_jobs(args)
+        OUT = os.path.join(CONTEST or os.path.join(V7, 'tours_out'), 'long'); os.makedirs(OUT, exist_ok=True); allj = long_jobs(args)
         if not allj:
             if args.long == 'daily': say('no long edition to record (data/tours_long/index.json)'); return
             sys.exit(f'✗ no long edition matches "{args.long}" (data/tours_long/index.json)')
@@ -874,9 +881,9 @@ def main():
     if args.list or (not args.serve and not todo):
         for j in allj: say(('  done ' if recorded(j['name']) else '  todo '), j['name'], '·', j['title'])
         say(f'{len(allj)} tour(s), {len(todo)} to record (about {len(todo) * 6.5 / 60:.1f} h)');
-        if not args.list and allj and not args.long: finish(args, allj)
+        if not args.list and allj and not args.long and not CONTEST: finish(args, allj)
         return
-    STATE['jobs'] = todo; STATE['all_jobs'] = list(todo); STATE['total'] = len(todo); STATE['opts'] = {'w': w, 'h': h, 'bps': int(args.mbps * 1e6), 'fps': args.fps, 'quality': args.quality, 'from': args.start, 'prewarm': not args.no_prewarm, 'same_window': bool(args.same_window), 'fixed': FIXED, 've': os.environ.get('AERO_REC_VE', '1') != '0'}
+    STATE['jobs'] = todo; STATE['all_jobs'] = list(todo); STATE['total'] = len(todo); STATE['opts'] = {'w': w, 'h': h, 'bps': int(args.mbps * 1e6), 'fps': args.fps, 'quality': args.quality, 'from': args.start, 'prewarm': not args.no_prewarm, 'same_window': bool(args.same_window), 'fixed': FIXED, 've': os.environ.get('AERO_REC_VE', '1') != '0', 'clean': bool(CONTEST)}
     try: srv = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     except OSError as e: sys.exit(f'✗ port {args.port} is busy ({e}); try --port 8778')
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -968,7 +975,7 @@ def main():
     except KeyboardInterrupt: say('\nStopped. Run the same command again to continue with the remaining tours.')
     close(proc)
     srv.shutdown()
-    if not args.long: finish(args, allj)
+    if not args.long and not CONTEST: finish(args, allj)
     bad = [r for r in STATE['results'] if r['result'].get('error') or not r['result'].get('name')]
     if bad: say(f'{len(bad)} tour(s) failed; run the command again to retry them.')
     if STATE['skip']: say(f"{len(STATE['skip'])} film(s) were left out after the page stopped twice on them; run the command again to retry them.")
