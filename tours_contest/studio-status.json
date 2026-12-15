@@ -1,0 +1,36 @@
+[
+ {
+  "job": {
+   "place": "drama-danjiang",
+   "tour": "drama",
+   "lang": "zh-Hant",
+   "name": "42_Danjiang_Bridge__drama__zh-Hant",
+   "title": "淡江大橋：穿過塔心的光",
+   "k": 42,
+   "kind": "drama"
+  },
+  "result": {
+   "name": "42_Danjiang_Bridge__drama__zh-Hant.mp4",
+   "bytes": 299900850
+  }
+ },
+ {
+  "job": {
+   "place": "drama-danjiang",
+   "tour": "drama",
+   "lang": "zh-Hant",
+   "name": "42_Danjiang_Bridge__drama__zh-Hant",
+   "title": "淡江大橋：穿過塔心的光",
+   "k": 42,
+   "kind": "drama",
+   "rescore": true,
+   "fresh": true
+  },
+  "result": {
+   "name": "42_Danjiang_Bridge__drama__zh-Hant",
+   "rescored": 5,
+   "scene": "water",
+   "mood": "open"
+  }
+ }
+]
