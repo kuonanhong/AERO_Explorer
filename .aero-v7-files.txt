@@ -1025,6 +1025,7 @@ places/yushan-national-park/history-hans.html
 places/yushan-national-park/history.html
 places/yushan-national-park/nature-hans.html
 places/yushan-national-park/nature.html
+s/-FbMc-bfnhU/index.html
 s/-O1vJvzHsVk/index.html
 s/-TVOIm016Hk/index.html
 s/-sivL4E4JLg/index.html
@@ -1039,6 +1040,8 @@ s/1FB2oW85hx8/index.html
 s/1yfkDquwF5w/index.html
 s/20yQVxBa9SI/index.html
 s/2HUjsq0TXks/index.html
+s/2ZvJJiAgU3I/index.html
+s/2f0WkAlPd_c/index.html
 s/2qtfVNrOruU/index.html
 s/2r9cgUIRvAU/index.html
 s/2x68lYBvqYw/index.html
@@ -1083,6 +1086,7 @@ s/9dsAMONuznw/index.html
 s/9rSepiWK3wo/index.html
 s/A1ttRCyFYEY/index.html
 s/A40cvpf7Ts0/index.html
+s/AGzkDzcbr2I/index.html
 s/AHK_qq_r8MM/index.html
 s/AT8JbfaqsIU/index.html
 s/AYvXwcRMtQ0/index.html
@@ -1104,9 +1108,11 @@ s/DX0b4fDIgpY/index.html
 s/DXVJ-LA5RHQ/index.html
 s/DlKzATPUKlE/index.html
 s/DpCPVh_l9e0/index.html
+s/DpGd8_5MiQ4/index.html
 s/E386AaNuLYk/index.html
 s/E5kh2dLlyeU/index.html
 s/ECubPl33kfY/index.html
+s/EWkKlMtq_ng/index.html
 s/Edtr11m8TQc/index.html
 s/F-Ri0EYuQnA/index.html
 s/FDeAwCCJItg/index.html
@@ -1119,8 +1125,10 @@ s/Fx39juQfs-w/index.html
 s/FxDzo_FRj0g/index.html
 s/FzBjTVkIMTY/index.html
 s/GASX87u8X9Y/index.html
+s/GCJ7N9z0CEg/index.html
 s/GDrzAi808RA/index.html
 s/GHriR8LpOIU/index.html
+s/GXyMkPCsG2s/index.html
 s/H9azNi6UvtI/index.html
 s/HCzmoJ3-4d4/index.html
 s/HEYR51VhfDo/index.html
@@ -1129,6 +1137,7 @@ s/HsiyKGtm4YM/index.html
 s/INu3pFV_QxA/index.html
 s/IpAAd85RKgg/index.html
 s/Ivd9urBu_Ug/index.html
+s/IvzJtKDILik/index.html
 s/J0O7kjZljHQ/index.html
 s/JP5qdUc2b2Q/index.html
 s/JaHTci5_dpE/index.html
@@ -1157,6 +1166,7 @@ s/OwXOeF9j8YM/index.html
 s/P9wHDjT0_2E/index.html
 s/PlSw3uwzv9s/index.html
 s/Q1Bs1v1fV9A/index.html
+s/QB2wxqJu5q8/index.html
 s/QpzTWPBVMKw/index.html
 s/R82zC-xR-44/index.html
 s/Rz92xZLXBTk/index.html
@@ -1181,6 +1191,7 @@ s/UXtbPk4CN70/index.html
 s/UkWs0XRqe6Q/index.html
 s/VC_u7IBXOfY/index.html
 s/VFjKNMskEgE/index.html
+s/VP6oh3aCV3E/index.html
 s/VWNusQV6Qvs/index.html
 s/W5xUSQ0cygU/index.html
 s/WABC7S0mE6M/index.html
@@ -1228,6 +1239,7 @@ s/bcHAT9Wvq3E/index.html
 s/bisupTsTnY0/index.html
 s/biyfolZj2iA/index.html
 s/cE_QbZdaks8/index.html
+s/cFXVOBORu7w/index.html
 s/cStGLTpOpBA/index.html
 s/cnClZ7VV0Dw/index.html
 s/d3pxlA204MY/index.html
@@ -1272,6 +1284,7 @@ s/l-02VRfcYrg/index.html
 s/l0WUyvYd6Qs/index.html
 s/l1G0ex_29a0/index.html
 s/l1QtKJVtTJc/index.html
+s/l8I7Aym9ZRA/index.html
 s/lFW3UMbNpSY/index.html
 s/lIzdDqr6ReE/index.html
 s/lNXItBgNZiM/index.html
@@ -1281,6 +1294,7 @@ s/lz1ke-7JWWM/index.html
 s/m2gh-eTe1rQ/index.html
 s/m8rOkj5VXfE/index.html
 s/mCvfXYbo7Xs/index.html
+s/mJTC2dF0COY/index.html
 s/mqsMAlIeyG4/index.html
 s/mvXmCNZpT0A/index.html
 s/n-wYiLoTl0s/index.html
@@ -1301,6 +1315,7 @@ s/qJQX8w_PnUA/index.html
 s/q_sP1AhRGSU/index.html
 s/qc3hjIaZJe8/index.html
 s/qirbsZ2QlCQ/index.html
+s/r6IfYztmdgo/index.html
 s/rCMO1Hu35ZQ/index.html
 s/rEZXe1RolB8/index.html
 s/rmmg7Dk6qK4/index.html
@@ -1313,6 +1328,7 @@ s/tHLliE5z6RA/index.html
 s/tVfaHKP1JOQ/index.html
 s/tvR8geeGvHM/index.html
 s/u9UPBVkbxoA/index.html
+s/uJl5yUsnlAg/index.html
 s/uV9S6OYie8I/index.html
 s/uYgVqsOkG0Y/index.html
 s/uZ3sSo2bB3M/index.html
