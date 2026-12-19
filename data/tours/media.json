@@ -1059,28 +1059,23 @@
   },
   "estate-barbican/estate": {
    "zh-Hant": "aqr8tg9vmaQ",
-   "en": "aqr8tg9vmaQ",
-   "at": "2026-12-18T12:00:00Z"
+   "en": "aqr8tg9vmaQ"
   },
   "works-taoyuan/works-overview": {
    "zh-Hant": "ToqAMEiSNT4",
-   "en": "ToqAMEiSNT4",
-   "at": "2026-12-18T12:00:00Z"
+   "en": "ToqAMEiSNT4"
   },
   "works-taoyuan/works-structure": {
    "zh-Hant": "6hGaSjMyQ2s",
-   "en": "6hGaSjMyQ2s",
-   "at": "2026-12-18T12:00:00Z"
+   "en": "6hGaSjMyQ2s"
   },
   "works-taoyuan/works-build": {
    "zh-Hant": "akG3M1UKSCg",
-   "en": "akG3M1UKSCg",
-   "at": "2026-12-18T12:00:00Z"
+   "en": "akG3M1UKSCg"
   },
   "works-taoyuan/works-impact": {
    "zh-Hant": "fUUQHiki1u8",
-   "en": "fUUQHiki1u8",
-   "at": "2026-12-18T12:00:00Z"
+   "en": "fUUQHiki1u8"
   },
   "works-taroko/works-overview": {
    "zh-Hant": "solMoqLvjOc",
@@ -1152,30 +1147,10 @@
    "en": "a_Kn6j_2L9Y",
    "at": "2026-12-26T12:00:00Z"
   },
-  "drama-chengcing/drama": {
-   "zh-Hant": "LQKjXPg-X6k",
-   "en": "LQKjXPg-X6k",
-   "at": "2026-12-26T12:00:00Z"
-  },
   "drama-damxung/drama": {
    "zh-Hant": "lMq9Uz1D8Jw",
    "en": "lMq9Uz1D8Jw",
    "at": "2026-12-27T12:00:00Z"
-  },
-  "drama-mara/drama": {
-   "zh-Hant": "mV-3i_hTCkQ",
-   "en": "mV-3i_hTCkQ",
-   "at": "2026-12-27T12:00:00Z"
-  },
-  "drama-diamondfuji/drama": {
-   "zh-Hant": "jIZtp1Ryu5c",
-   "en": "jIZtp1Ryu5c",
-   "at": "2026-12-28T12:00:00Z"
-  },
-  "drama-stonehenge/drama": {
-   "zh-Hant": "jHlB3mrp4M4",
-   "en": "jHlB3mrp4M4",
-   "at": "2026-12-28T12:00:00Z"
   },
   "drama-matterhorn/drama": {
    "zh-Hant": "ScQEmb3zUis",
@@ -1192,15 +1167,30 @@
    "en": "TH4s2eCouJk",
    "at": "2026-12-30T12:00:00Z"
   },
-  "drama-torresdelpaine/drama": {
-   "zh-Hant": "-LMQWHla2yU",
-   "en": "-LMQWHla2yU",
-   "at": "2026-12-30T12:00:00Z"
-  },
   "estate-opushk/estate": {
    "zh-Hant": "GaHFv2x2vqY",
    "en": "GaHFv2x2vqY",
    "at": "2026-12-31T12:00:00Z"
+  },
+  "drama-giza/drama": {
+   "zh-Hant": "eHdJCq3UAI4",
+   "en": "eHdJCq3UAI4",
+   "at": "2026-12-31T12:00:00Z"
+  },
+  "drama-kirkjufell/drama": {
+   "zh-Hant": "LhtPm7P952w",
+   "en": "LhtPm7P952w",
+   "at": "2027-01-01T12:00:00Z"
+  },
+  "drama-angkorwat/drama": {
+   "zh-Hant": "_cmGdySofEs",
+   "en": "_cmGdySofEs",
+   "at": "2027-01-01T12:00:00Z"
+  },
+  "drama-twelveapostles/drama": {
+   "zh-Hant": "N91-M2GGebE",
+   "en": "N91-M2GGebE",
+   "at": "2027-01-02T12:00:00Z"
   }
  }
 }
