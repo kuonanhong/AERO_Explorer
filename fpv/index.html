@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081523">
+<title>FPV 飛行訓練場 · AERO</title>
+<link rel="stylesheet" href="lab.css">
+<link rel="stylesheet" href="controls.css">
+<link rel="stylesheet" href="theory.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js"}}</script>
+</head>
+<body data-site="aero">
+<header class="mast"><a class="logo" href="../index.html" aria-label="返回主站"><svg viewBox="0 0 44 38" width="40" height="36" aria-hidden="true"><path d="M3 31 21 4l19 27-19-9Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M21 12v19m-6 2 6-4 6 4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span id="brand">AERO <b>/ FPV</b></span></a>
+<nav><button data-open="theory">理論教室</button><button data-open="records">成績與排行</button><button data-open="settings">操作設定</button><a href="../index.html">返回主站 ↗</a></nav></header>
+<main>
+<section id="stage" aria-label="模擬飛行畫面">
+<canvas id="view"></canvas>
+<div id="preview"><div class="chip"><i></i><span id="venue"></span></div><div class="intro"><div class="kicker" id="series">FPV / FLIGHT LAB</div><h1 id="headline">飛行訓練場</h1><p id="summary"></p></div><button id="previewCam">切換視角</button></div>
+<div id="hud" hidden>
+ <div id="instruments"><div><b id="timer">00:00</b><small id="phase"></small></div><div><b id="speed"></b><small>km/h</small></div><div><b id="alt"></b><small>高度 m</small></div><div><b id="course"></b><small>航向 °</small></div></div>
+ <div id="objective"><b id="task"></b><span id="guide"></span><progress max="1" value="0" id="progress"></progress></div>
+ <div id="reticle"></div><div id="notice" role="status"></div>
+ <div id="scope"><canvas id="map" width="360" height="360"></canvas><small id="north"></small></div>
+ <div id="peers"></div><div id="sticks"></div>
+ <div id="flightBar"><button id="cam">視角 C</button><button id="assist">定點 M</button><button id="pause">暫停 P</button><button id="finish">結束</button></div>
+ <div id="playback" hidden><button id="toggleReplay">暫停</button><input type="range" aria-label="航跡時間" min="0" step=".05" id="scrub"><button id="closeReplay">離開重播</button></div>
+</div>
+</section>
+<section class="setup">
+<div class="line"><h2>選擇任務</h2><button id="help" class="plain" data-open="guidebook">操作指南 ↗</button></div>
+<div id="modes"></div>
+<div class="fields">
+<label id="subField" hidden>考核科目<select id="subject"></select></label>
+<label id="routeField" hidden>勘查順序<select id="route"></select></label>
+<label>場地<select id="venueSelect"></select></label>
+<label>機型<select id="craft"></select></label>
+<label>操控模式<select id="modeSelect"></select></label>
+<label>天候<select id="weather"><option value="clear">晴朗</option><option value="mist">霧天</option><option value="rain">降雨</option></select></label>
+<label>西風 <output id="windVal"></output><input id="wind" type="range" min="0" max="6" step=".5"></label>
+<label id="compField" hidden>競賽難度<select id="difficulty"><option value="club">入門</option><option value="sport">進階</option></select></label>
+</div>
+<p id="brief"></p>
+<div class="actions"><button class="primary" id="launch" disabled>載入場地中…</button><button data-open="hangar">裝備櫥窗</button><button data-open="room">多人房間</button></div>
+<p id="status" role="status"></p>
+</section>
+</main>
+<footer><span id="footnote">操作練習與模擬評分，非官方考試或實機飛行參數。</span><a href="../learning/index.html">教材與應用 ↗</a></footer>
+<dialog id="modal"><div class="dialogHead"><h2 id="dialogTitle"></h2><button id="close" aria-label="關閉">×</button></div>
+<section id="settings" hidden>
+<div class="fields"><label>飛手暱稱<input id="pilot" maxlength="20" placeholder="飛手 01" list="roster"></label><datalist id="roster"></datalist>
+<label>畫質<select id="quality"><option value="high">高畫質</option><option value="low">省電</option></select></label>
+<label>預設鏡頭<select id="camera"><option value="fpv">第一人稱</option><option value="chase">後方跟拍</option><option value="top">俯視</option><option value="stereo">雙目分屏</option></select></label>
+<label>視野 <output id="fovVal"></output><input type="range" id="fov" min="55" max="115"></label>
+<label>鏡頭仰角 <output id="tiltVal"></output><input type="range" id="tilt" min="0" max="35"></label>
+<label>靈敏度 <output id="sensitivityVal"></output><input type="range" id="sensitivity" min=".5" max="1.4" step=".05"></label>
+<label>搖桿曲線 <output id="expoVal"></output><input type="range" id="expo" min="0" max=".8" step=".05"></label>
+<label>音效<select id="sound"><option value="on">開啟</option><option value="off">靜音</option></select></label>
+</div><div id="inputSettings"></div>
+<details><summary>教室名冊與場地</summary><p>每行一位飛手暱稱，可在此裝置切換。僅用於辨識成績。</p><textarea rows="4" id="names" maxlength="2400"></textarea>
+<div class="fields"><label>單位名稱<input id="schoolName" maxlength="20" placeholder="AERO"></label><label>單位圖示（PNG／JPG）<input type="file" id="badge" accept="image/png,image/jpeg"></label></div>
+<label>匯入本機 OBJ 場景（公尺，Y 朝上，限 4 MB）<input type="file" id="model" accept=".obj"></label><p>模型僅在這次開啟的 3D 場景顯示，作為視覺地標，不參與碰撞。</p><button id="clearModel">移除場景</button> <button id="clearBadge">還原圖示</button><p id="importStatus" role="status"></p></details></section>
+<section id="theory" hidden></section><section id="records" hidden></section><section id="guidebook" hidden></section><section id="hangar" hidden></section>
+<section id="room" hidden><p>和同場飛手一起穿門競速、自由飛行或分工勘查。使用相同房號和任務設定，起飛後會顯示隊友位置與進度。</p>
+<div class="fields"><label>連線方式<select id="network"><option value="off">單人飛行</option><option value="local">同瀏覽器分頁</option><option value="lan">教室區網主機</option></select></label>
+<label>房號<input id="roomCode" maxlength="20" placeholder="CLUB01"></label></div>
+<button id="invite">複製訓練連結</button><p id="roomStatus" role="status"></p><p>公開網站可分享相同課表，或在同一瀏覽器的分頁互相觀摩。跨裝置即時連線需要從教室主機開啟訓練場。連線只交換暱稱、模擬位置與進度。足球為單人對電腦。</p><a href="classroom.md" target="_blank" rel="noopener">教室主機使用說明 ↗</a></section>
+<section id="message" hidden></section></dialog>
+<script type="module" src="lab.js"></script>
+</body></html>

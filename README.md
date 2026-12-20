@@ -2,6 +2,18 @@
 
 網站：https://kuonanhong.github.io/AERO_Explorer/ ・ 原始碼：https://github.com/kuonanhong/AERO_Explorer
 
+## FPV 飛行訓練場
+
+[進入穿門競速](https://kuonanhong.github.io/AERO_Explorer/fpv/index.html?mode=race) · [基礎訓練](https://kuonanhong.github.io/AERO_Explorer/fpv/index.html?mode=training) · [教室連線說明](fpv/classroom.md)
+
+依序通過亮起的門。完成一趟後，下一趟可以追著自己的最佳航跡練習。
+
+- 用 ↑ ↓ 升降、← → 轉向、W / S 前後、A / D 側移。C 切換視角、M 切換輔助（競速時鎖定）、P 暫停。手機可用雙搖桿。相容的 USB 手把可在「操作設定」校正。
+- 六項任務包含基礎訓練、自由飛行、穿門競速、無人機足球、模擬考核與救災演練。足球為單人對電腦。競速、自由飛行與救災可建立多人房間，跨裝置須啟動教室主機。
+- 「成績與排行」提供本機歷程、航跡重播與匯出。兩站分開儲存，清除網站資料前請先匯出。理論教室支援錯題複習與自訂題庫。
+- 場景、飛行反應、CAAC 風格科目與評分均為自製教學模擬。實際考試請查主管機關最新規定。雙眼分割畫面沒有頭戴裝置追蹤功能。
+- 在專案根目錄執行 `node --test fpv/flight.test.mjs` 可驗證飛行與計分規則。執行 `node fpv/classroom.mjs` 可在本機啟動訓練場。兩者使用 Node.js 20 以上版本。
+
 ## v7 新增了什麼
 - **導覽影片（每部 5 分鐘）**：每個景點的「景點故事」（鍵盤 **B**，或起始畫面的「▶ 導覽影片」）最上方列出導覽。
   按「播放」後，模擬器依腳本在**真實地形、衛星影像、OpenStreetMap 建物、當地太陽／月亮／季節／天氣**上自動運鏡（環繞、拉升揭示、飛越、俯視、推近、橫移…），

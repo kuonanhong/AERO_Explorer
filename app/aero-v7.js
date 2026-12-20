@@ -2189,6 +2189,9 @@ async function renderMissionsSheet() {
   const here = APP.place ? placeName(APP.place) : '';
   s.innerHTML = `<header><h3>${esc(t('mis.title'))}</h3><button class="x" data-close aria-label="${esc(t('btn.close'))}">×</button></header>
     <p><a class="btn sm" href="${esc(LEARNING_HOME)}" target="_blank" rel="noopener">${isZh() ? '教材與應用練習' : 'Learning resources & exercises'} ↗</a></p>
+    <div class="row"><a class="btn sm" href="fpv/index.html?mode=race" target="_blank" rel="noopener">${isZh()?'FPV 穿門與足球':'FPV races & drone soccer'} ↗</a>
+    <a class="btn sm" href="fpv/index.html?mode=exam" target="_blank" rel="noopener">${isZh()?'分科考核':'Flight drills'} ↗</a>
+    <a class="btn sm" href="fpv/index.html?mode=rescue" target="_blank" rel="noopener">${isZh()?'救災六軸':'Rescue hexacopter'} ↗</a></div>
     <h4>${esc(t('mis.here', { place: here }))}</h4>
     <div class="chips"><button class="res chip" data-q="free"><b>${esc(t('mis.free'))}</b><span>${esc(t('mis.freeD'))}</span></button><button class="res chip" data-q="photos"><b>${esc(t('mis.photos'))}</b><span>${esc(t('mis.photosHint'))}</span></button><button class="res chip" data-q="gates"><b>${esc(t('mis.gates'))}</b><span>${esc(t('mis.gatesD'))}</span></button></div>
     <h4>${esc(t('mis.aero'))}</h4>
@@ -2924,6 +2927,7 @@ function renderTutor(s) {
   const pv = TUT.provider, cloud = !!CLOUD[pv], local = pv === 'qwen' || pv === 'smol', crew = pv === 'crew';
   s.innerHTML = `<header><h3>${esc(t('tut.title'))}</h3><button class="x" data-close aria-label="${esc(t('btn.close'))}">×</button></header>
     <p><a class="btn sm" href="${esc(LEARNING_HOME)}" target="_blank" rel="noopener">${isZh() ? '教材、Drone Map 與練習' : 'Materials, Drone Map & exercises'} ↗</a></p>
+    <p><a class="btn sm" href="fpv/index.html?panel=theory" target="_blank" rel="noopener">${isZh()?'FPV 理論教室與錯題回練':'FPV study & review'} ↗</a></p>
     <label class="row"><span>${esc(t('tut.provider'))}</span><select id="tProv">${[...(globalThis.AERO_CREW ? [['crew', 'crew.ai']] : []), ['faq', 'tut.faq'], ['qwen', 'tut.localQwen'], ['smol', 'tut.localSmol'], ['claude', 'tut.claude'], ['openai', 'tut.openai'], ['gemini', 'tut.gemini']].map(([k, l]) => opt(k, t(l), pv)).join('')}</select></label>
     ${cloud ? `<div class="row"><input id="tKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('tut.key'))}" value="${esc(tutKey(pv))}"><input id="tModel" type="text" spellcheck="false" placeholder="${esc(t('tut.model'))}" value="${esc(tutModel(pv))}"><a class="btn sm" href="${CLOUD[pv].url}" target="_blank" rel="noopener">${esc(t('tut.getKey'))}</a></div>` : ''}
     ${local || (crew && CREW.embedded) ? `<div class="row"><button class="btn sm" id="tLoad">${esc((crew ? CREW_COACH.state === 'ready' : TUT.loadedModel === pv) ? t('tut.ready') : t('tut.load'))}</button><span id="tProg" class="mut"></span></div>` : ''}
