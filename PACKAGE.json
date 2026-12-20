@@ -1,13 +1,13 @@
 {
  "name": "AERO Explorer",
  "version": "7.0.0",
- "build": "bec4c46c16",
- "built": "2026-12-16",
- "files": 798,
- "destinations": 2880,
- "destinations_base": 2880,
+ "build": "ac5cb2cb40",
+ "built": "2026-12-19",
+ "files": 837,
+ "destinations": 2900,
+ "destinations_base": 2900,
  "destinations_world": 0,
- "tour_places": 171,
- "tours": 390,
+ "tour_places": 195,
+ "tours": 414,
  "languages": 40
 }

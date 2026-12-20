@@ -224,6 +224,7 @@ const DEM = {
         this.ctx.clearRect(0, 0, 256, 256); this.ctx.drawImage(bmp, 0, 0, 256, 256); bmp.close?.();
         const d = this.ctx.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
         for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+        demDespike(h, z, y);
         this.cache.set(k, h); return h;
       } catch (e) { this.fails++; const h = null; this.cache.set(k, h); return h; }
       finally { this.pending.delete(k); }
@@ -272,8 +273,9 @@ function terrainMaterial(tex) {
       .replace('#include <map_fragment>', `#include <map_fragment>
       vec3 hfn = normalize(cross(dFdx(vTW), dFdy(vTW)));
       if (uSeaCut > 0.5 && uSeaMaskR.w > 0.5) { vec2 hq = (vTW.xz - uSeaMaskR.xy) * uSeaMaskR.z; float hd = 40.0 * uSeaMaskR.z; if (hq.x > hd && hq.y > hd && hq.x < 1.0 - hd && hq.y < 1.0 - hd && texture2D(uSeaMask, hq).r > 0.9 && texture2D(uSeaMask, hq + vec2(hd, 0.0)).r > 0.6 && texture2D(uSeaMask, hq - vec2(hd, 0.0)).r > 0.6 && texture2D(uSeaMask, hq + vec2(0.0, hd)).r > 0.6 && texture2D(uSeaMask, hq - vec2(0.0, hd)).r > 0.6) { vec3 hg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float hs = hg.r + hg.g + hg.b; if ((hg.b > hg.r + 0.05 && hg.b > hg.g - 0.06) || (hg.g > hg.r + 0.08 && hg.b > hg.r + 0.04) || (hs < 0.35 && hg.b > hg.r + 0.01) || abs(hfn.y) < 0.6 || vTW.y > 25.0) discard; } }
-      if (uSeaCut > 0.5 && uSeaMaskR.w > 0.5 && vTW.y < 25.0) { vec2 mq = (vTW.xz - uSeaMaskR.xy) * uSeaMaskR.z; if (mq.x > 0.002 && mq.y > 0.002 && mq.x < 0.998 && mq.y < 0.998 && texture2D(uSeaMask, mq).r > 0.6) { vec3 mg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ms = mg.r + mg.g + mg.b; bool land = ms > 0.45 && mg.r > mg.b - 0.03; bool wet = ms < 0.35 || (mg.b > mg.r + 0.05 && ms < 1.3) || (mg.g > mg.r + 0.08 && mg.b > mg.r + 0.04 && ms < 1.3) || (mg.g > mg.r + 0.04 && mg.b > mg.r + 0.01 && ms < 0.7); if ((vTW.y < 3.0 && !land) || (wet && normalize(vTN).y > 0.8) || (ms < 0.35 && mg.b > mg.r + 0.01)) discard; } }
-      if (uSeaCut > 0.5 && vTW.y < 14.0) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ss = sg.r + sg.g + sg.b; bool sea = ss < 0.16 || (sg.b > sg.r + 0.12 && sg.b > sg.g && ss < 0.9) || (sg.r < 0.2 && sg.b > sg.r + 0.05 && sg.b > sg.g + 0.015 && ss < 0.75); bool deep = vTW.y < 3.0 && ((sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.65 && ss < 0.6) || ss < 0.16); if (deep || (sea && normalize(vTN).y > 0.8)) discard; }
+      if (uSeaCut > 0.5 && uSeaMaskR.w > 0.5 && vTW.y < 25.0) { vec2 mq = (vTW.xz - uSeaMaskR.xy) * uSeaMaskR.z; if (mq.x > 0.002 && mq.y > 0.002 && mq.x < 0.998 && mq.y < 0.998 && texture2D(uSeaMask, mq).r > 0.6) { vec3 mg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ms = mg.r + mg.g + mg.b; bool land = ms > 0.45 && mg.r > mg.b - 0.03; bool wet = ms < 0.35 || (mg.b > mg.r + 0.05 && ms < 1.3) || (mg.g > mg.r + 0.08 && mg.b > mg.r + 0.04 && ms < 1.3) || (mg.g > mg.r + 0.04 && mg.b > mg.r + 0.01 && ms < 0.7); if ((vTW.y < 3.0 && !land) || (wet && normalize(vTN).y > 0.8) || (wet && abs(hfn.y) < 0.6 && vTW.y < 8.0) || (ms < 0.35 && mg.b > mg.r + 0.01)) discard; } }
+      bool kl = false; if (uSeaMaskR.w > 0.5) { vec2 kq = (vTW.xz - uSeaMaskR.xy) * uSeaMaskR.z; if (kq.x > 0.002 && kq.y > 0.002 && kq.x < 0.998 && kq.y < 0.998) { vec4 km = texture2D(uSeaMask, kq); kl = km.g > 0.5 && km.r < 0.25; } }
+      if (uSeaCut > 0.5 && vTW.y < 14.0 && !kl) { vec3 sg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float ss = sg.r + sg.g + sg.b; bool sea = ss < 0.16 || (sg.b > sg.r + 0.12 && sg.b > sg.g && ss < 0.9) || (sg.r < 0.2 && sg.b > sg.r + 0.05 && sg.b > sg.g + 0.015 && ss < 0.75); bool deep = vTW.y < 3.0 && ((sg.r < 0.13 && sg.b > sg.r + 0.02 && sg.b > sg.g * 0.65 && ss < 0.6) || ss < 0.16); if (deep || (sea && normalize(vTN).y > 0.8)) discard; }
       if (uFalseCol > 0.5) { vec3 fg = sqrt(max(diffuseColor.rgb, vec3(0.0))); float fw = smoothstep(0.06, 0.14, fg.r - fg.g) * smoothstep(0.0, 0.04, fg.b - fg.g); if (fw > 0.0) { float fl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(fl * 1.15, fl * 0.98, fl * 0.82), fw); } }
       {
         vec3 c = diffuseColor.rgb; float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
@@ -1413,9 +1415,9 @@ function initRenderer() {
   sunLight = new THREE.DirectionalLight(0xffffff, 2); scene.add(sunLight, sunLight.target);
   hemi = new THREE.HemisphereLight(0xbcd8f0, 0x4a4136, 1.5); scene.add(hemi);
   FACADE = facadeTextures(); VEC.mat = BUILDING_MAT();
-  oceanMat = bindWater(makeWaterMaterial(true)); lakeMat = lakeFadeMat(bindWater(makeWaterMaterial(false))); VEC.waterMat = lakeMat;
+  oceanMat = seaMaskMat(bindWater(makeWaterMaterial(true))); lakeMat = lakeFadeMat(bindWater(makeWaterMaterial(false))); VEC.waterMat = lakeMat;
   ocean = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800, 320, 320).rotateX(-Math.PI / 2), oceanMat); ocean.frustumCulled = false; ocean.renderOrder = 1;
-  oceanFar = new THREE.Mesh(new THREE.RingGeometry(1350, 240000, 96, 1).rotateX(-Math.PI / 2), bindWater(makeWaterMaterial(false))); oceanFar.frustumCulled = false; oceanFar.renderOrder = 1;
+  oceanFar = new THREE.Mesh(new THREE.RingGeometry(1350, 240000, 96, 1).rotateX(-Math.PI / 2), seaMaskMat(bindWater(makeWaterMaterial(false)))); oceanFar.frustumCulled = false; oceanFar.renderOrder = 1;
   clouds = makeClouds(); rain = makeRain(Q.rain); snow = makeSnow(); blob = shadowBlob();
   scene.add(ocean, oceanFar, clouds, rain, snow, blob, BUOYS.group);
   POST.init(renderer, scene, camera, Q.post);
@@ -3010,7 +3012,7 @@ const TOUR_ICON = { history: '◷', culture: '❖', nature: '❦', geography: '�
 const tourEase = u => u * u * (3 - 2 * u);
 /* The researched scripts are written in Traditional Chinese and English. Readers of Simplified Chinese get the Chinese text converted
    with a table that covers every character the scripts use (tools/t2s_map.json; the build reports a character it does not know). */
-const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
+const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
 function tourHans(s) {
   if (!s) return s;
   if (!tourHansMap) { const M = tourHansMap = new Map(), P = TOUR_T2S.p; for (let i = 0; i < P.length; i += 2) M.set(P[i], P[i + 1]); for (const o of [TOUR_T2S.w, TOUR_T2S.ph]) for (const [k, v] of Object.entries(o)) M.set(k, v); tourHansRe = new RegExp([...Object.keys(TOUR_T2S.ph), '[\\u3400-\\u9fff]'].join('|'), 'g'); }
@@ -6559,7 +6561,7 @@ function lakeFadeTick() {
   try { seaMaskTick(); } catch (e) { TERRAIN_U.uSeaMaskR.value.w = 0; APP.lastErr = 'sea mask: ' + (e?.message || e); }
   const v = LAKE_FADE.value; if (!v) return;
   if (!TOUR.on) { if (v.x < 1e9) v.set(1e9, 2e9, 1e9, 2e9); return; }
-  const W = tileSize(VEC.z) * GEO.k * (VEC.radius >= 1 ? 1 : 0.5);          // the loaded tiles reach at least this far from the drone
+  const W = tileSize(VEC.z) * GEO.k * (VEC.radius >= 1 ? VEC.radius : 0.5);   // the loaded tiles reach at least this far from the drone (12-17: a film with a wider ring of tiles, drama.bldR 2, keeps its lakes opaque twice as far — 141 阿公店: beyond about 1 km the fading reservoir let its bed show through as straight-edged green squares)
   v.set(0.45 * W, 0.9 * W, 600, 1200);
 }
 
@@ -6621,7 +6623,7 @@ function seaMaskPaint(b, polys, clear) {   // one tile's water into the mask, cu
   const x0 = Math.round((b.X0 - ox) * k), z0 = Math.round((b.Z0 - oz) * k), w = Math.round((b.X1 - ox) * k) - x0, h = Math.round((b.Z1 - oz) * k) - z0;
   if (x0 > M.N || z0 > M.N || x0 + w < 0 || z0 + h < 0) return;
   g.save(); g.beginPath(); g.rect(x0, z0, w, h); g.clip();
-  if (clear) { g.fillStyle = '#000'; g.fillRect(x0, z0, w, h); }
+  if (clear) { g.fillStyle = '#0f0'; g.fillRect(x0, z0, w, h); }   // green: this square's map is in (12-17: known land is never cut, and has no sea surface)
   g.fillStyle = '#fff';
   for (const rings of polys) { g.beginPath(); for (const r of rings) { for (let i = 0; i < r.length; i++) { const X = (r[i][0] - ox) * k, Z = (r[i][1] - oz) * k; if (i) g.lineTo(X, Z); else g.moveTo(X, Z); } g.closePath(); } g.fill('evenodd'); }
   g.restore();
@@ -6659,13 +6661,105 @@ function seaMaskTick() {
   }
   if (M.full) {
     M.full = false; M.todo.length = 0; M.g.fillStyle = '#000'; M.g.fillRect(0, 0, M.N, M.N);
-    for (const e of M.z12.values()) if (e.state === 2 && e.polys.length) seaMaskPaint(e.b, e.polys, false);
+    for (const e of M.z12.values()) if (e.state === 2) seaMaskPaint(e.b, e.polys, true);   // every loaded zoom-12 square, sea or not, so its land is known
     for (const e of M.z14.values()) seaMaskPaint(e.b, e.polys, true);
     M.tex.needsUpdate = true; M.upAt = performance.now(); M.up = false;
     R.set(M.cx - M.S / 2, M.cz - M.S / 2, 1 / M.S, 1);
   } else if (M.todo.length) { for (const key of M.todo) { const e = M.z14.get(key); if (e) seaMaskPaint(e.b, e.polys, true); } M.todo.length = 0; M.up = true; }
   if (M.up && performance.now() - M.upAt > 300) { M.tex.needsUpdate = true; M.upAt = performance.now(); M.up = false; }
   R.w = 1;
+}
+
+/* ---------- no sea surface over land the map knows (QA 2026-12-17) ----------
+   Kaohsiung (145 亞洲新灣區) and Tainan (167 九份子): the sea surface (0.25 m) showed through low land all over the city, as blue patches
+   and, at 九份子, over most of it — the elevation data there is at or below the sea surface, and the colour rule cut blue roofs and dark ground
+   below 14 m. The mask now also records which squares' map tiles are in (green channel). Where they are and the map says land, the ground is
+   left alone and the sea surface is not drawn; rivers, ponds and harbours keep their own water; beyond the mask, and until its tiles are in,
+   everything works as before. Kinderdijk keeps its own rule (no sea surface at all). */
+function seaMaskMat(m) {
+  m.uniforms.uSeaMask = TERRAIN_U.uSeaMask; m.uniforms.uSeaMaskR = TERRAIN_U.uSeaMaskR;
+  m.fragmentShader = m.fragmentShader
+    .replace('void main(){', 'uniform sampler2D uSeaMask; uniform vec4 uSeaMaskR;\n      void main(){')
+    .replace('#include <logdepthbuf_fragment>', '#include <logdepthbuf_fragment>\n        if (uSeaMaskR.w > 0.5) { vec2 sq = (vW.xz - uSeaMaskR.xy) * uSeaMaskR.z; if (sq.x > 0.002 && sq.y > 0.002 && sq.x < 0.998 && sq.y < 0.998) { vec4 sm = texture2D(uSeaMask, sq); if (sm.g > 0.5 && sm.r < 0.25) discard; } }');
+  return m;
+}
+
+/* height data spikes (12-18 QA, 54 百內三塔): the AWS Terrain Tiles hold a few needles — at 50.950 S, 73.164 W the ground of about 2,000 m
+   reads 6,752 m at z13 and 5,418 m at z12 — which the film drew as a thin white needle standing in the sky behind the towers; nearby tiles also
+   hold pits thousands of metres deep (−3,173 m at z12). Tested on the real tiles (12-18): the needle is cut to about 3,500 m (z13), 3,260 m (z12)
+   and 2,880 m (z11) — a steep hill instead of a needle — and the pits are filled; Everest, K2, Nanga Parbat, Annapurna, Trango, Fitz Roy,
+   Kawagebo, the Matterhorn, the Eiger, Fuji, El Capitan, Half Dome, Taroko, Tiger Leaping Gorge and the Torres themselves are left unchanged.
+   1) broad needles: a pixel more than (1,500 m + 10 pixel widths) above or below the median of its neighbourhood (radius 32, then 12 pixels;
+      only samples inside the tile) is set to that median; 2) single pixels: more than (500 m + 4 pixel widths) from the median of their 5 × 5
+      neighbourhood, repeated until none is left. Medians are only taken where a pixel already stands clear of its ring or nearest neighbours.
+   3) (12-19 QA, 56 教會山) flat-topped blobs: the sea off Grundarfjörður holds two patches of about 700 m and 970 m standing on −15 m water
+      (64.963 N 23.510 W and 64.970 N 23.327 W) with a one-pixel wall all round; at z13/z14 they are 70–450 pixels wide, too wide for 1) and 2),
+      and the film drew them as two black spikes on the horizon. From z11 up, a patch of 4–1,024 pixels whose every edge drops by more than
+      (250 m + 1.5 pixel widths) to its surroundings (water counted as 0 m) is set to the median of those surroundings (not below −50 m).
+      Tested 12-19 on z11–z14: both patches go down to sea level at every zoom; no change on the peaks above nor on
+      Preikestolen, Zhangjiajie, Meteora, Guilin, Shiprock, Devils Tower, Kirkjufell, Ball's Pyramid, Mt Gower, St Kilda, Old Man of Hoy,
+      Skellig Michael, Lofoten, Vestmannaeyjar, Hvítserkur, Lítla/Stóra Dímun, Tindhólmur, Drangarnir, Enniberg, Bora Bora, Tristan da Cunha,
+      Na Pali, Phi Phi, Ha Long, Giza, Angkor, the Twelve Apostles, 龜山島, 蘭嶼, 澎湖 or 臺東 (48 places × 4 zooms); only near Hestur/Koltur
+      (Faroes), where the tiles themselves read up to about 830 m on an island whose top is 421 m. */
+function demDespikeBroad(h, R, S, T) {
+  const src = Float32Array.from(h), fix = [], w = [], ring = [[-R, 0], [R, 0], [0, -R], [0, R], [-R, -R], [R, R], [R, -R], [-R, R]];
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    const i = y * 256 + x, v = src[i]; let hi = -1e9, lo = 1e9;
+    for (const [a, b] of ring) { const xx = x + a, yy = y + b; if (xx < 0 || yy < 0 || xx > 255 || yy > 255) continue; const s = src[yy * 256 + xx]; if (s > hi) hi = s; if (s < lo) lo = s; }
+    if (hi < -1e8 || (v - hi < T && lo - v < T)) continue;
+    w.length = 0; for (let b = -R; b <= R; b += S) for (let a = -R; a <= R; a += S) { const xx = x + a, yy = y + b; if (xx >= 0 && yy >= 0 && xx < 256 && yy < 256) w.push(src[yy * 256 + xx]); }
+    if (w.length < 12) continue; w.sort((p, q) => p - q); const med = w[w.length >> 1];
+    if (Math.abs(v - med) > T) fix.push(i, med);
+  }
+  for (let k = 0; k < fix.length; k += 2) h[fix[k]] = fix[k + 1];
+  return fix.length / 2;
+}
+function demDespikeBlobs(h, J) {
+  let any = false;
+  for (let i = 0; i < 65536 && !any; i++) { const x = i & 255; if ((x < 255 && Math.abs(h[i] - h[i + 1]) > J) || (i < 65280 && Math.abs(h[i] - h[i + 256]) > J)) any = true; }
+  if (!any) return 0;
+  const lab = new Int32Array(65536).fill(-1), st = [], comp = [], bnd = [], nb = [0, 0, 0, 0];
+  let fixed = 0;
+  for (let s = 0; s < 65536; s++) {
+    if (lab[s] >= 0) continue;
+    comp.length = 0; st.length = 0; lab[s] = s; comp.push(s); st.push(s);
+    while (st.length) {
+      const i = st.pop(), x = i & 255, y = i >> 8, v = h[i];
+      nb[0] = x > 0 ? i - 1 : -1; nb[1] = x < 255 ? i + 1 : -1; nb[2] = y > 0 ? i - 256 : -1; nb[3] = y < 255 ? i + 256 : -1;
+      for (const j of nb) if (j >= 0 && lab[j] < 0 && Math.abs(h[j] - v) <= J) { lab[j] = s; comp.push(j); st.push(j); }
+    }
+    if (comp.length < 4 || comp.length > 1024) continue;
+    let ok = true; bnd.length = 0;
+    for (const i of comp) {
+      const x = i & 255, y = i >> 8, v = h[i];
+      nb[0] = x > 0 ? i - 1 : -1; nb[1] = x < 255 ? i + 1 : -1; nb[2] = y > 0 ? i - 256 : -1; nb[3] = y < 255 ? i + 256 : -1;
+      for (const j of nb) { if (j < 0 || lab[j] === s) continue; if (v - Math.max(h[j], 0) <= J) { ok = false; break; } bnd.push(h[j]); }
+      if (!ok) break;
+    }
+    if (!ok || bnd.length < 4) continue;
+    bnd.sort((p, q) => p - q); const med = Math.max(bnd[bnd.length >> 1], -50);
+    for (const i of comp) h[i] = med;
+    fixed += comp.length;
+  }
+  return fixed;
+}
+function demDespike(h, z, ty) {
+  if (!h) return 0;
+  const n = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + 0.5) / n))), px = 40075016.7 * Math.cos(lat) / (256 * n), T = 1500 + 10 * px, thr = 500 + 4 * px, w = [];
+  let fixed = demDespikeBroad(h, 32, 4, T) + demDespikeBroad(h, 12, 2, T) + (z >= 11 ? demDespikeBlobs(h, 250 + 1.5 * px) : 0);
+  for (let pass = 0; pass < 6; pass++) {
+    let f = 0;
+    for (let y = 2; y < 254; y++) for (let x = 2; x < 254; x++) {
+      const i = y * 256 + x, v = h[i], m4 = (h[i - 1] + h[i + 1] + h[i - 256] + h[i + 256]) / 4;
+      if (Math.abs(v - m4) < thr * 0.25) continue;
+      w.length = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) w.push(h[i + b * 256 + a]);
+      w.sort((p, q) => p - q); const med = w[12];
+      if (Math.abs(v - med) > thr) { h[i] = med; f++; }
+    }
+    fixed += f; if (!f) break;
+  }
+  if (fixed) DEM.despiked = (DEM.despiked || 0) + fixed;
+  return fixed;
 }
 
 window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
