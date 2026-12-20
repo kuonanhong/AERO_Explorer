@@ -531,7 +531,7 @@ const VEC = {
     const bl = L.building; const P = [], N = [], U = [], C = []; const col = new THREE.Color(); const stone = bldStone();
     if (bl) for (const f of bl.features) {
       if (f.type !== 3 || f.props.hide_3d) continue;
-      const h = +f.props.render_height || (+f.props.levels ? +f.props.levels * 3.2 : 8), mh = +f.props.render_min_height || 0;
+      let h = +f.props.render_height || (+f.props.levels ? +f.props.levels * 3.2 : 8), mh = +f.props.render_min_height || 0; if (+f.props.levels > 0 && h / +f.props.levels > 8) h = +f.props.levels * 3.2; if (VEC.bldMax > 0 && h > VEC.bldMax) { h = VEC.bldMax; mh = Math.min(mh, h - 3); }
       for (const poly of polygonsOf(f.rings)) {
         const rings = poly.map(r => r.map(p => toXZ(bl.extent, p))); const outer = rings[0];
         let base = 1e9, minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -582,7 +582,7 @@ const VEC = {
       if (f.type !== 3) continue; const cls = f.props.class || 'water'; if (!WATER_CLASSES.has(cls)) continue;
       for (const poly of polygonsOf(f.rings)) {
         const rings = poly.map(r => r.map(p => toXZ(wl.extent, p))); const outer = rings[0];
-        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : lakeLevel(cls, rings, hs);
+        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : lakeShare(lakeLevel(cls, rings, hs), cls, rings, b, t);
         let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9; for (const [x, z] of outer) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
         t.waterPolys.push({ rings, level, cls, minX, maxX, minZ, maxZ, tb: b });
         if (cls === 'ocean' || level < 0.6) continue;
@@ -1566,13 +1566,15 @@ function dryGround(minR, maxR) {
 }
 async function spawn(kind) {
   APP.kind = kind; SET.kind = kind; if (APP.model) scene.remove(APP.model);
-  const v = new VEH_CLASS[kind](); APP.veh = v; APP.model = VEH_MODEL[kind](); scene.add(APP.model);
+  const v = schVehicle(kind); APP.veh = v; APP.model = schModel(kind, v); scene.add(APP.model);
   const g0 = DEM.heightAt(0, 0); let msg = '';
   if (kind === 'drone') {
-    const sp = dryGround(22, 160); v.spawn(sp.x, DEM.heightAt(sp.x, sp.z) + 0.15, sp.z, Math.atan2(sp.x, sp.z)); v.mode = SET.droneMode in DRONE_MODES ? SET.droneMode : 'N';
+    const sp = dryGround(22, 160); v.spawn(sp.x, DEM.heightAt(sp.x, sp.z) + 0.15, sp.z, Math.atan2(sp.x, sp.z)); v.mode = v.sub === 'fpv' ? (FPV_MODES.includes(SCH.fpvMode) ? SCH.fpvMode : 'angle') : SET.droneMode in DRONE_MODES ? SET.droneMode : 'N';
   } else if (kind === 'ugv') {
     const r = VEC.nearestRoadPoint(0, 0, 220); const sp = r && !ENV.isWater(r.x, r.z) ? r : dryGround(12, 200);
     v.spawn(sp.x, DEM.heightAt(sp.x, sp.z), sp.z, Math.atan2(sp.x, sp.z));
+  } else if (kind === 'plane' && v.sub === 'rc') {
+    const sp = dryGround(22, 160); v.spawn(sp.x, DEM.heightAt(sp.x, sp.z) + v.gear, sp.z, Math.atan2(sp.x, sp.z), 0);
   } else if (kind === 'plane') {
     const ang = 200 * rad, d = 2600, x = Math.sin(ang) * d, z = -Math.cos(ang) * d; let hmax = g0;
     for (let s = 0; s <= 1; s += 0.05) hmax = Math.max(hmax, DEM.heightAt(x * (1 - s), z * (1 - s)));
@@ -1587,16 +1589,17 @@ async function spawn(kind) {
     if (r) v.spawn(r.x, DEM.heightAt(r.x, r.z), r.z, r.h); else { const sp = dryGround(20, 300); v.spawn(sp.x, DEM.heightAt(sp.x, sp.z), sp.z, 0); msg = 'toast.noRoad'; }
   }
   APP.spawnAt = { x: v.pos.x, y: v.pos.y, z: v.pos.z, h: v.heading };
+  SCH.home = null; SCH.rth = null; if (!SCH.field) SCH.pilot = null;
   APP.cam = 'chase'; camSmooth.init = false; APP.look.yaw = APP.look.pitch = 0; APP.autoTakeoff = false;
   AUDIO.setKind(kind); onVehicleChanged?.();
   return msg;
 }
 
 /* ---------- camera rigs (chase / first person / orbit / top) with free look ---------- */
-const CAMS = ['chase', 'fpv', 'orbit', 'top'];
+const CAMS = ['chase', 'fpv', 'orbit', 'top', 'los'];
 const camSmooth = { init: false, pos: new THREE.Vector3(), look: new THREE.Vector3(), orbitA: 0 };
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _e1 = new THREE.Euler(0, 0, 0, 'YXZ');
-function vehicleQuat(v, out) { if (v.kind === 'plane') return out.copy(v.quat); return out.setFromEuler(_e1.set(v.pitch || 0, v.heading, v.roll || 0, 'YXZ')); }
+function vehicleQuat(v, out) { if (v.quat) return out.copy(v.quat); return out.setFromEuler(_e1.set(v.pitch || 0, v.heading, v.roll || 0, 'YXZ')); }
 const CAM_DIST = { drone: [3.4, 1.15], plane: [19, 5], boat: [13, 4.2], car: [8.5, 2.8], ugv: [3.6, 1.6], rov: [3.2, 0.9] };
 function updateCamera(dt) {
   const v = APP.veh, p = v.pos, k = 1 - Math.exp(-dt * 5), f = fwdOf(v.heading, _v1), L = APP.look;
@@ -1611,7 +1614,7 @@ function updateCamera(dt) {
     camSmooth.init = false; return;
   }
   if (APP.cam === 'top') { camera.position.set(p.x, p.y + (v.kind === 'plane' ? 600 : 140), p.z + 0.01); camera.rotation.set(-Math.PI / 2, -L.yaw, 0, 'YXZ'); camSmooth.init = false; return; }
-  const D = CAM_DIST[v.kind]; let want;
+  const D = v.camD || CAM_DIST[v.kind]; let want;
   if (APP.cam === 'orbit') { camSmooth.orbitA += dt * 0.25; const a = camSmooth.orbitA + L.yaw; want = _v2.set(p.x + Math.sin(a) * D[0] * 2.2, p.y + D[1] * 2 + L.pitch * D[0] * -2, p.z + Math.cos(a) * D[0] * 2.2); }
   else {
     let dir = f; if (v.kind === 'plane') { dir = _v3.set(0, 0, -1).applyQuaternion(v.quat); dir.y *= 0.5; dir.normalize(); }
@@ -1673,7 +1676,7 @@ function updateModel(dt) {
   if (m.userData.props) for (const pr of m.userData.props) pr.rotation.z += dt * (APP.paused ? 0 : 60);
   if (m.userData.wheels) for (const w of m.userData.wheels) w.rotation.x -= (v.v || 0) * dt / (m.userData.wheelR || 0.34);
   m.visible = !(APP.cam === 'fpv' && v.kind !== 'car' && v.kind !== 'boat');
-  const sd = APP.sunDir, size = { drone: 0.7, plane: 11, boat: 6.5, car: 4.8, ugv: 1.3, rov: 1 }[v.kind];
+  const sd = APP.sunDir, size = { drone: 0.7, plane: 11, boat: 6.5, car: 4.8, ugv: 1.3, rov: 1 }[v.kind] * (v.sizeK || 1);
   let gx = v.pos.x, gz = v.pos.z; const onWater = v.kind === 'boat', g0 = onWater ? v.pos.y : ENV.groundAt(gx, gz), hgt = onWater ? 0 : Math.max(0, v.pos.y - g0);
   if (sd.y > 0.1) { gx -= sd.x / sd.y * hgt; gz -= sd.z / sd.y * hgt; }
   const roof = VEC.roofAt(gx, gz), gy = onWater ? v.pos.y + 0.05 : Math.max(ENV.groundAt(gx, gz), roof && roof.top < v.pos.y ? roof.top : -1e9) + 0.08;
@@ -1755,8 +1758,8 @@ const pick = (...vals) => vals.reduce((a, b) => Math.abs(b) > Math.abs(a) ? b : 
 function ramp(name, target, dt, rate = 3.5) { const c = SM[name] || 0; const n = c + clamp(target - c, -rate * dt, rate * dt); SM[name] = Math.abs(target) < 1e-3 && Math.abs(n) < 0.02 ? 0 : n; return SM[name]; }
 /* gamepads are optional: some embedded viewers forbid the Gamepad API (permissions policy) and throw */
 let GP_OK = true;
-function gamepad() { if (!GP_OK) return null; try { return navigator.getGamepads?.()[0] || null; } catch { GP_OK = false; return null; } }
-function readInput(dt) {
+function gamepad() { if (!GP_OK || SCH.noPad) return null; try { return navigator.getGamepads?.()[0] || null; } catch { GP_OK = false; return null; } }
+function readInput0(dt) {
   const k = c => keyDown(c) ? 1 : 0, gp = gamepad(), ax = i => gp ? dz(gp.axes[i] || 0) : 0, bt = i => gp?.buttons[i]?.value || 0;
   const kind = APP.kind, L = STICK.L, R = STICK.R;
   const W = k('KeyW'), S = k('KeyS'), A = k('KeyA'), D = k('KeyD'), U = k('ArrowUp'), Dn = k('ArrowDown'), Lf = k('ArrowLeft'), Rt = k('ArrowRight');
@@ -1785,6 +1788,7 @@ function hotkey(e) {
   else if (c === 'KeyB') showStory();
   else if (c === 'KeyR') respawn();
   else if (c === 'KeyM') cycleMode();
+  else if (schKey(c)) { }
   else if (c === 'KeyT') { const ks = Object.keys(TIME_ORDER_KEYS()); const i = ks.indexOf(SET.timeMode); setTimePreset(ks[(i + 1) % ks.length]); syncSettings(); toast(t('time.' + SET.timeMode)); }
   else if (c === 'KeyH') toggleHelp();
   else if (c === 'KeyP') { if (!closeOverlays()) toggleDrawer(); }
@@ -1897,11 +1901,12 @@ const ICON = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1.9-1.1 1.8M12 16.8v.2"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/>',
+  school: '<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6V16c1.6 1.4 3.4 2 5.5 2s3.9-.6 5.5-2v-4.4M21.5 9.5V15"/>',
 };
 const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 const DOCK = [
   ['start', 'play', 'btn.start', 'Space'], ['photo', 'photo', 'btn.photo', 'F'], ['buoy', 'buoy', 'btn.buoy', 'G'], ['where', 'pin', 'btn.whereami', 'C'], ['story', 'book', 'btn.story', 'B'],
-  ['view', 'view', 'btn.camera', 'V'], ['missions', 'target', 'btn.missions', ''], ['tutor', 'chat', 'btn.tutor', ''], ['places', 'globe', 'btn.places', ''], ['settings', 'gear', 'btn.settings', 'P'],
+  ['view', 'view', 'btn.camera', 'V'], ['school', 'school', 'sch.btn', 'K'], ['missions', 'target', 'btn.missions', ''], ['tutor', 'chat', 'btn.tutor', ''], ['places', 'globe', 'btn.places', ''], ['settings', 'gear', 'btn.settings', 'P'],
   ['reset', 'reset', 'btn.respawn', 'R'], ['full', 'full', 'btn.fullscreen', ''],
 ];
 function buildDock() {
@@ -1920,7 +1925,7 @@ function applyControlsMode() { document.body.dataset.controls = SET.controls; }
 function dockAction(a) {
   if (globalThis.CREW_ACT?.[a]) return CREW_ACT[a]();
   ({ start: togglePause, photo: takePhoto, buoy: dropBuoy, where: showWhere, story: showStory, view: cycleCam, missions: () => openSheet('missions'), tutor: () => openSheet('tutor'),
-    places: () => openSheet('places'), settings: toggleDrawer, reset: respawn, full: toggleFullscreen, help: toggleHelp })[a]?.();
+    places: () => openSheet('places'), school: schUiOpen, settings: toggleDrawer, reset: respawn, full: toggleFullscreen, help: toggleHelp })[a]?.();
 }
 function updateDock() {
   const b = $('#ctrls [data-act="start"]'); if (!b) return; const air = ['drone', 'plane', 'rov'].includes(APP.kind);
@@ -1941,17 +1946,17 @@ function togglePause(force) {
   $('#startOverlay').hidden = APP.started; AUDIO.start(); updateDock();
 }
 function cycleCam() { APP.cam = CAMS[(CAMS.indexOf(APP.cam) + 1) % CAMS.length]; camSmooth.init = false; APP.look.yaw = APP.look.pitch = 0; applyFov(); toast(t('btn.camera') + ': ' + t('cam.' + APP.cam), 1600); }
-function cycleMode() { const v = APP.veh; if (v?.kind !== 'drone') return; const ms = Object.keys(DRONE_MODES); v.mode = ms[(ms.indexOf(v.mode) + 1) % ms.length]; SET.droneMode = v.mode; saveSettings(); syncSettings(); updateDock(); toast(t(DRONE_MODES[v.mode].label), 1600); }
-function takePhoto() { if (APP.state !== 'sim') return; const hit = aeroMissionAction('photo'); APP.capture = hit ? 'mission' : 'album'; }
+function cycleMode() { const v = APP.veh; if (v?.cycleMode) { v.cycleMode(); updateDock(); return; } if (v?.kind !== 'drone') return; const ms = Object.keys(DRONE_MODES); v.mode = ms[(ms.indexOf(v.mode) + 1) % ms.length]; SET.droneMode = v.mode; saveSettings(); syncSettings(); updateDock(); toast(t(DRONE_MODES[v.mode].label), 1600); }
+function takePhoto() { if (APP.state !== 'sim') return; if (schAct('photo')) return; const hit = aeroMissionAction('photo'); APP.capture = hit ? 'mission' : 'album'; }
 function dropBuoy() {
-  if (APP.state !== 'sim' || !APP.veh) return; BUOYS.drop(APP.veh); const hit = aeroMissionAction('beacon');
+  if (APP.state !== 'sim' || !APP.veh) return; if (schAct('drop')) return; BUOYS.drop(APP.veh); const hit = aeroMissionAction('beacon');
   toast(hit ? t('mis.step.beacon') + ' ✓' : t('toast.buoy', { n: BUOYS.list.length }), 1800);
 }
 async function respawn() { $('#warn').hidden = true; const keep = APP.started; const msg = await spawn(APP.kind); if (msg) toast(t(msg)); if (keep && APP.kind === 'drone') { APP.paused = false; } updateDock(); }
 
 /* ---------- overlays ---------- */
 function closeOverlays() {
-  let any = false; for (const id of ['card', 'sheet', 'drawer']) if (!$('#' + id).hidden) { $('#' + id).hidden = true; any = true; }
+  let any = false; for (const id of ['card', 'sheet', 'drawer', 'schSheet', 'labSheet']) if (!$('#' + id).hidden) { $('#' + id).hidden = true; any = true; }
   if (!$('#help').hidden) { toggleHelp(false); any = true; }
   if (APP.pausedBySheet) { APP.pausedBySheet = false; if (APP.started) APP.paused = false; updateDock(); }
   return any;
@@ -2189,9 +2194,6 @@ async function renderMissionsSheet() {
   const here = APP.place ? placeName(APP.place) : '';
   s.innerHTML = `<header><h3>${esc(t('mis.title'))}</h3><button class="x" data-close aria-label="${esc(t('btn.close'))}">×</button></header>
     <p><a class="btn sm" href="${esc(LEARNING_HOME)}" target="_blank" rel="noopener">${isZh() ? '教材與應用練習' : 'Learning resources & exercises'} ↗</a></p>
-    <div class="row"><a class="btn sm" href="fpv/index.html?mode=race" target="_blank" rel="noopener">${isZh()?'FPV 穿門與足球':'FPV races & drone soccer'} ↗</a>
-    <a class="btn sm" href="fpv/index.html?mode=exam" target="_blank" rel="noopener">${isZh()?'分科考核':'Flight drills'} ↗</a>
-    <a class="btn sm" href="fpv/index.html?mode=rescue" target="_blank" rel="noopener">${isZh()?'救災六軸':'Rescue hexacopter'} ↗</a></div>
     <h4>${esc(t('mis.here', { place: here }))}</h4>
     <div class="chips"><button class="res chip" data-q="free"><b>${esc(t('mis.free'))}</b><span>${esc(t('mis.freeD'))}</span></button><button class="res chip" data-q="photos"><b>${esc(t('mis.photos'))}</b><span>${esc(t('mis.photosHint'))}</span></button><button class="res chip" data-q="gates"><b>${esc(t('mis.gates'))}</b><span>${esc(t('mis.gatesD'))}</span></button></div>
     <h4>${esc(t('mis.aero'))}</h4>
@@ -2599,7 +2601,7 @@ function setQuality(q) {
 async function refreshLiveWeather() { const p = APP.place; if (!p) return; const w = await Promise.race([fetchWeather(p.lat, p.lon), sleep(12000).then(() => ({ ok: false, err: 'timeout' }))]); Object.assign(WX, w, { fetchedFor: p.id }); }
 let LOADSEQ = 0;
 async function loadPlace(p, kind = 'drone', opts = {}) {
-  if (!p) return; if (TOUR.on) tourExit(true); const seq = ++LOADSEQ, say = m => { $('#loadMsg').textContent = m; };
+  if (!p) return; if (TOUR.on) tourExit(true); schReset(); const seq = ++LOADSEQ, say = m => { $('#loadMsg').textContent = m; };
   APP.state = 'loading'; APP.place = p; APP.paused = true; APP.started = false; $('#loading').hidden = false; $('#startOverlay').hidden = true;
   if (!p.route) LS.set('aero6:last', JSON.stringify({ id: p.id, v: kind }));
   if (!opts.keepHash) try { history.replaceState(null, '', '#' + encodeURIComponent(p.id) + '/' + kind); } catch { }
@@ -2689,7 +2691,7 @@ function simFrame(dt, dtr) {
   const inp = readInput(dt); APP.lastIn = inp;
   { const lv = ENV.levelAt(v.pos.x, v.pos.z); ENV.waterLevel = lv.level; APP.isSea = lv.sea; }
   if (run) { acc += dt; let n = 0; while (acc >= 1 / 120 && n < 8) { v.step(1 / 120, inp, ENV, APP.t); acc -= 1 / 120; n++; } }
-  updateModel(dt); updateCamera(dt); if (TOUR.on) tourFrame(dt, dtr);
+  updateModel(dt); updateCamera(dt); if (TOUR.on) { if (SCH.lesson || SCH.field) schReset(); tourFrame(dt, dtr); } else schFrame(dt, dtr);
   if (APP.google) updateGoogle(); else TERRAIN.update(camera);
   const cp = camera.position, agl = cp.y - DEM.heightAt(cp.x, cp.z);
   VEC.update(v.pos.x, v.pos.z, agl);
@@ -2724,7 +2726,7 @@ function simFrame(dt, dtr) {
   AUDIO.update(v, !run);
   $('#loading').hidden = TERRAIN.ready || !!APP.google;
   if (!TERRAIN.ready && envT > 12 && TERRAIN.imgOK === 0 && (TERRAIN.imgFails > 0 || DEM.fails > 0 || envT > 30)) $('#loadMsg').textContent = t('load.blocked');
-  POST.render(renderer, scene, camera);
+  if (!schStereo()) POST.render(renderer, scene, camera);
   if (TOUR.rec) tourAfterRender();
   if (APP.capture) {
     const shot = renderer.domElement.toDataURL('image/jpeg', 0.85), it = APP.capture; APP.capture = false;
@@ -2738,6 +2740,7 @@ function simFrame(dt, dtr) {
 document.addEventListener('visibilitychange', () => { if (document.hidden && APP.started && !APP.paused) { APP.paused = true; updateDock(); } });
 addEventListener('hashchange', async () => {
   const [hid, hv, h3] = decodeURIComponent(location.hash.slice(1)).split('/');
+  if (hid === 'school' || hid === 'lab') { schBoot(hv, hid); return; }
   if (hid === 'crew') { if (hv && globalThis.AERO_CREW && hv !== CREW.id) startCrew(hv); return; }
   if (hid === 'mission' && hv) { await loadMissions(); const d = MISSIONS.defs.find(x => x.id === hv); if (d) startAeroAt(d, MTIER[h3] ? h3 : 'beginner'); return; }
   if (hid === 'route') { if (hv && !(TOUR.on && TOUR.run?.plan.route?.id === hv && TOUR.run.plan.view === (h3 || 'window'))) startRoute(hv, h3 || 'window'); return; }
@@ -2768,6 +2771,7 @@ async function boot() {
   const kind = VEHICLE_KINDS.includes(hv) ? hv : hid && PLACE_BY_ID.get(hid) ? suggestVehicle(p) : 'drone';
   await loadPlace(p, kind);
   tourIndex(); setTimeout(loadCatalogueX, 1200);
+  if (hid === 'school' || hid === 'lab') schBoot(hv, hid);
   if (hv === 'tour' && PLACE_BY_ID.get(hid) === p) startTour(p, h3 || '', { autoplay: false });
   if (hid === 'route' && hv) startRoute(hv, h3 || 'window', { autoplay: false });
   if (globalThis.AERO_PWA && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -2927,7 +2931,6 @@ function renderTutor(s) {
   const pv = TUT.provider, cloud = !!CLOUD[pv], local = pv === 'qwen' || pv === 'smol', crew = pv === 'crew';
   s.innerHTML = `<header><h3>${esc(t('tut.title'))}</h3><button class="x" data-close aria-label="${esc(t('btn.close'))}">×</button></header>
     <p><a class="btn sm" href="${esc(LEARNING_HOME)}" target="_blank" rel="noopener">${isZh() ? '教材、Drone Map 與練習' : 'Materials, Drone Map & exercises'} ↗</a></p>
-    <p><a class="btn sm" href="fpv/index.html?panel=theory" target="_blank" rel="noopener">${isZh()?'FPV 理論教室與錯題回練':'FPV study & review'} ↗</a></p>
     <label class="row"><span>${esc(t('tut.provider'))}</span><select id="tProv">${[...(globalThis.AERO_CREW ? [['crew', 'crew.ai']] : []), ['faq', 'tut.faq'], ['qwen', 'tut.localQwen'], ['smol', 'tut.localSmol'], ['claude', 'tut.claude'], ['openai', 'tut.openai'], ['gemini', 'tut.gemini']].map(([k, l]) => opt(k, t(l), pv)).join('')}</select></label>
     ${cloud ? `<div class="row"><input id="tKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('tut.key'))}" value="${esc(tutKey(pv))}"><input id="tModel" type="text" spellcheck="false" placeholder="${esc(t('tut.model'))}" value="${esc(tutModel(pv))}"><a class="btn sm" href="${CLOUD[pv].url}" target="_blank" rel="noopener">${esc(t('tut.getKey'))}</a></div>` : ''}
     ${local || (crew && CREW.embedded) ? `<div class="row"><button class="btn sm" id="tLoad">${esc((crew ? CREW_COACH.state === 'ready' : TUT.loadedModel === pv) ? t('tut.ready') : t('tut.load'))}</button><span id="tProg" class="mut"></span></div>` : ''}
@@ -3016,7 +3019,7 @@ const TOUR_ICON = { history: '◷', culture: '❖', nature: '❦', geography: '�
 const tourEase = u => u * u * (3 - 2 * u);
 /* The researched scripts are written in Traditional Chinese and English. Readers of Simplified Chinese get the Chinese text converted
    with a table that covers every character the scripts use (tools/t2s_map.json; the build reports a character it does not know). */
-const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
+const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝滷卤鑑鉴瀏浏鈕钮瀧泷槳桨遲迟","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
 function tourHans(s) {
   if (!s) return s;
   if (!tourHansMap) { const M = tourHansMap = new Map(), P = TOUR_T2S.p; for (let i = 0; i < P.length; i += 2) M.set(P[i], P[i + 1]); for (const o of [TOUR_T2S.w, TOUR_T2S.ph]) for (const [k, v] of Object.entries(o)) M.set(k, v); tourHansRe = new RegExp([...Object.keys(TOUR_T2S.ph), '[\\u3400-\\u9fff]'].join('|'), 'g'); }
@@ -3207,7 +3210,7 @@ function tourResumeAt(R, p) {   // the film time whose camera is nearest the dro
 function tourTake(R) {
   if (!R || R.manual || !R.ready || R.warm || TOUR.studio || TOUR.rec || R.plan.route) return false; const v = APP.veh;
   // the place's own vehicle may be a boat (a lake) or a car: a tour is a drone's flight, so a quadcopter is made first (2026-11-27: on Sun Moon Lake 「接手飛行」 did nothing)
-  if (!v || v.kind !== 'drone') { if (R.taking) return true; R.taking = true; Promise.resolve(spawn('drone')).then(() => { R.taking = false; if (APP.model) APP.model.visible = false; if (TOUR.run === R) tourTake(R); }, () => { R.taking = false; }); return true; }
+  if (!v || v.kind !== 'drone' || v.sub) { if (R.taking) return true; R.taking = true; Promise.resolve(spawn('drone')).then(() => { R.taking = false; if (APP.model) APP.model.visible = false; if (TOUR.run === R) tourTake(R); }, () => { R.taking = false; }); return true; }
   R.manual = { last: performance.now(), play: R.playing && !R.ended, cam: APP.cam }; R.join = null; R.playing = false; try { speechSynthesis?.cancel(); } catch { }
   const fv = tourVel(R, R.t, {}), P = DRONE_MODES[v.mode] || DRONE_MODES.N, hs = Math.hypot(fv.x, fv.z), kh = hs > P.vmax ? P.vmax / hs : 1;
   v.pos.copy(camera.position); v.vel.set(fv.x * kh, clamp(fv.y, -P.vdn, P.vup), fv.z * kh); v.heading = camera.rotation.y; v.gimbal = clamp(camera.rotation.x, -1.5, 0.3); v.landed = false; v.crashed = false; v.battery = Math.max(v.battery || 0, 0.6); v.pitch = v.roll = 0;
@@ -4171,6 +4174,7 @@ function dramaStart(plan) {
   const D = plan.drama, set = plan.set; if (D.tz != null) plan.place.tz = D.tz; DRAMA.on = true; DRAMA.plan = plan; DRAMA.built = false; DRAMA.last = -1; DRAMA.fx = null;
   DRAMA.save = { fish: SET.fisheye, far: camera.far, vis: APP.vis, bld: VEC.radius };
   if (D.bldR) VEC.radius = D.bldR;   // a wider ring of buildings (a long street canyon)
+  VEC.bldMax = D.bldMax || 0;   // 12-20: a cap on building heights for one film (175 林口: OSM way 964076683 says height 290 m for an 8-storey block; it stood as a black needle over the town)
   DRAMA.grp = new THREE.Group(); scene.add(DRAMA.grp); DRAMA.objs = []; DRAMA.herds = []; DRAMA.foot = []; DRAMA.shN = -1; DRAMA.chase = {}; DRAMA.stage = null;
   for (const o of D.objects || []) { const g = DRAMA_BUILD[o.type]?.(o, set); if (g) { g.when = o.when; DRAMA.grp.add(g.obj); DRAMA.objs.push(g); } }   // when: 'inside' (shown only in interior shots) or 'outside'
   if (D.noTrees?.length) { const S = D.noTrees.map(s => { const p = dramaLL(set, s.at || [s.lat, s.lon]); const [x, z] = toLocal(p.lat, p.lon); return { x, z, r2: (s.r || 100) ** 2 }; }); TREES.skip = (x, z) => S.some(s => (x - s.x) ** 2 + (z - s.z) ** 2 < s.r2); TREES.clear(); }   // open ground at a monument, or a clear view from a camera spot
@@ -4192,7 +4196,7 @@ function dramaStop() {
   if (TREES.skip) { TREES.skip = null; TREES.clear(); }
   TERRAIN_U.uShOn.value = 0; TERRAIN_U.uShN.value = 56; TERRAIN_U.uShG.value = 0.08; DRAMA.sh = null; DRAMA.shc = null;
   sky?.material.uniforms.uDisc?.value.set(0.99935, 0.99965);
-  const S = DRAMA.save; if (S) { VEC.radius = S.bld ?? VEC.radius; SET.fisheye = S.fish; camera.far = S.far; camera.updateProjectionMatrix(); applyFov(); }
+  VEC.bldMax = 0; const S = DRAMA.save; if (S) { VEC.radius = S.bld ?? VEC.radius; SET.fisheye = S.fish; camera.far = S.far; camera.updateProjectionMatrix(); applyFov(); }
   for (const m of DRAMA.hidLake || []) m.visible = true; DRAMA.hidLake = null;
   DRAMA.plan = null; DRAMA.fx = null;
 }
@@ -6511,9 +6515,17 @@ function imgBlank(im) {
    lie on top of each other where they fade. Each tile's lake also stood at its own level, taken from the heights along its outline: where
    the outline ran along the Perito Moreno glacier front or a hole in the elevation data, the water stood 3–38 m above the lake and crossed
    the glacier in bands. A lake's level is now the middle height of the ground inside it — the lake surface in the elevation data, the same
-   on every tile of a flat lake. Rivers keep the level from their outline (they slope). Outside films the water does not fade. */
+   on every tile of a flat lake. Rivers keep the level from their outline (they slope). Outside films the water does not fade.
+   12-20: the middle height was not enough where the elevation data is not flat inside a reservoir. At 阿公店 the ground inside the water
+   outline runs 31–61 m (SRTM saw the reservoir part-empty), at 曾文 206–243 m, at 澄清湖 9–41 m, at 蓮池潭 8–16 m: with the water at the
+   middle height + 1 m, 18–50 % of each tile's lake stood above the water, and the satellite picture showed there — flat green or teal
+   patches cut by the straight edges of the 2.25 km tiles (each tile had its own level), and blue water only in rounded blobs where the
+   ground dipped below it (141, 149, 154, 156, 46 re-records of 12-20). The level is now near the top of the ground inside the lake — the
+   95th percentile + 0.5 m, at most 12 m above the middle — which leaves 0–14 % above the water (3–7 % on most tiles; checked with the AWS
+   terrain tiles and the OSM outlines of those four lakes). Rivers: up to the 90th percentile inside, at most 5 m above the outline level.
+   Neighbouring tiles of one lake share the higher level where their outlines meet (lakeShare), so the tile edges no longer step. */
 function lakeLevel(cls, rings, hs) {
-  const p30 = hs[Math.floor(hs.length * 0.3)] ?? 0; if (cls === 'river' || cls === 'canal') return p30;
+  const p30 = hs[Math.floor(hs.length * 0.3)] ?? 0, river = cls === 'river' || cls === 'canal';
   try {
     const outer = rings[0]; let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (const [x, z] of outer) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; }
@@ -6523,8 +6535,38 @@ function lakeLevel(cls, rings, hs) {
       const y = DEM.heightAt(x, z); if (y > -500) ins.push(y);                                  // far below is a hole in the elevation data
     }
     if (ins.length < 6) return p30;
-    ins.sort((a, b) => a - b); return ins[Math.floor(ins.length / 2)] + 1.0;   // +1 m: the lake surface in the elevation data wavers by about a metre from tile to tile (12-04)
+    ins.sort((a, b) => a - b); const q = f => ins[Math.min(ins.length - 1, Math.floor(f * (ins.length - 1)))];
+    if (river) return Math.max(p30, Math.min(q(0.9) + 0.3, p30 + 5));
+    const med = q(0.5); return Math.max(med + 1.0, Math.min(q(0.95) + 0.5, med + 12));   // +1 m: the lake surface in the elevation data wavers by about a metre from tile to tile (12-04)
   } catch { return p30; }
+}
+/* one level for the pieces of a lake in neighbouring tiles (12-20): where a tile's water outline lies along the tile's edge, the level is
+   noted per 1/64 of that edge (keyed by the tile numbers, so it holds for the whole flight); a tile built later whose lake meets an edge
+   already noted takes the higher of the two levels when they are within 8 m (a different water body across the edge keeps its own) */
+const LAKE_EDGE = new Map();
+function lakeShare(level, cls, rings, b, t) {
+  try {
+    if (cls === 'ocean' || !t || !b || !(level > 0.6)) return level;
+    const cr = lakeClip(rings, b); if (!cr) return level;   // the vector tile's outline runs along its buffer, a little outside the square: use the outline cut to the square
+    const eps = Math.max(0.5, (b.X1 - b.X0) * 1e-4), keys = [], outer = [...cr[0], cr[0][0]], W = b.X1 - b.X0, H = b.Z1 - b.Z0, river = cls === 'river' || cls === 'canal';
+    const add = (k, f) => { const i = Math.max(0, Math.min(63, Math.floor(f * 64))); keys.push(k + ':' + i); };
+    for (let i = 0; i < outer.length - 1; i++) {
+      const [ax, az] = outer[i], [bx, bz] = outer[i + 1];
+      for (const f of [0.25, 0.75]) {
+        const x = ax + (bx - ax) * f, z = az + (bz - az) * f;
+        if (Math.abs(ax - b.X0) < eps && Math.abs(bx - b.X0) < eps) add(`V${t.x}/${t.y}`, (z - b.Z0) / H);
+        else if (Math.abs(ax - b.X1) < eps && Math.abs(bx - b.X1) < eps) add(`V${t.x + 1}/${t.y}`, (z - b.Z0) / H);
+        else if (Math.abs(az - b.Z0) < eps && Math.abs(bz - b.Z0) < eps) add(`H${t.x}/${t.y}`, (x - b.X0) / W);
+        else if (Math.abs(az - b.Z1) < eps && Math.abs(bz - b.Z1) < eps) add(`H${t.x}/${t.y + 1}`, (x - b.X0) / W);
+      }
+    }
+    if (!keys.length) return level;
+    let best = level;
+    for (const k of keys) { const o = LAKE_EDGE.get(k); if (o && o.river === river && Math.abs(o.level - level) <= 8 && o.level > best) best = o.level; }
+    for (const k of keys) { const o = LAKE_EDGE.get(k); if (!o || o.level < best) LAKE_EDGE.set(k, { level: best, river }); }
+    if (LAKE_EDGE.size > 20000) LAKE_EDGE.clear();
+    return best;
+  } catch { return level; }
 }
 /* the lake's outline cut to the tile's square (Sutherland–Hodgman); islands wholly inside stay holes, others are left out (the island's
    ground stands above the water anyway). Rings come back open (no repeated first point); null when nothing is left. */
@@ -6704,7 +6746,10 @@ function seaMaskMat(m) {
       Preikestolen, Zhangjiajie, Meteora, Guilin, Shiprock, Devils Tower, Kirkjufell, Ball's Pyramid, Mt Gower, St Kilda, Old Man of Hoy,
       Skellig Michael, Lofoten, Vestmannaeyjar, Hvítserkur, Lítla/Stóra Dímun, Tindhólmur, Drangarnir, Enniberg, Bora Bora, Tristan da Cunha,
       Na Pali, Phi Phi, Ha Long, Giza, Angkor, the Twelve Apostles, 龜山島, 蘭嶼, 澎湖 or 臺東 (48 places × 4 zooms); only near Hestur/Koltur
-      (Faroes), where the tiles themselves read up to about 830 m on an island whose top is 421 m. */
+      (Faroes), where the tiles themselves read up to about 830 m on an island whose top is 421 m.
+   4) (12-20 QA, 49 田貫湖) the single-pixel pass now also covers the two pixels along each tile edge (its 5 × 5 window mirrored inward):
+      z14 tile 14497/6470 holds 169 pits down to −10,003 m at the lake shore; 1)–3) fixed 167, and the last two (−754 and −658 m in
+      column 255) stood at the tile edge as tall brown walls in the film at 1:04. */
 function demDespikeBroad(h, R, S, T) {
   const src = Float32Array.from(h), fix = [], w = [], ring = [[-R, 0], [R, 0], [0, -R], [0, R], [-R, -R], [R, R], [R, -R], [-R, R]];
   for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
@@ -6747,16 +6792,17 @@ function demDespikeBlobs(h, J) {
   }
   return fixed;
 }
+const DSP_MIR = k => k < 0 ? -k : k > 255 ? 510 - k : k;   // a pixel index mirrored back into the tile
 function demDespike(h, z, ty) {
   if (!h) return 0;
   const n = 2 ** z, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + 0.5) / n))), px = 40075016.7 * Math.cos(lat) / (256 * n), T = 1500 + 10 * px, thr = 500 + 4 * px, w = [];
   let fixed = demDespikeBroad(h, 32, 4, T) + demDespikeBroad(h, 12, 2, T) + (z >= 11 ? demDespikeBlobs(h, 250 + 1.5 * px) : 0);
   for (let pass = 0; pass < 6; pass++) {
     let f = 0;
-    for (let y = 2; y < 254; y++) for (let x = 2; x < 254; x++) {
-      const i = y * 256 + x, v = h[i], m4 = (h[i - 1] + h[i + 1] + h[i - 256] + h[i + 256]) / 4;
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {   // 12-20: the two pixels along each edge too, with the window mirrored inward (49 田貫湖: pits of −650…−750 m left in column 255)
+      const i = y * 256 + x, v = h[i], m4 = (h[y * 256 + DSP_MIR(x - 1)] + h[y * 256 + DSP_MIR(x + 1)] + h[DSP_MIR(y - 1) * 256 + x] + h[DSP_MIR(y + 1) * 256 + x]) / 4;
       if (Math.abs(v - m4) < thr * 0.25) continue;
-      w.length = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) w.push(h[i + b * 256 + a]);
+      w.length = 0; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) w.push(h[DSP_MIR(y + b) * 256 + DSP_MIR(x + a)]);
       w.sort((p, q) => p - q); const med = w[12];
       if (Math.abs(v - med) > thr) { h[i] = med; f++; }
     }
@@ -6766,5 +6812,1136 @@ function demDespike(h, z, ty) {
   return fixed;
 }
 
-window.__AERO = { get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
+/* ======================= v7 · flight school, part 1: radio, aircraft, faults, views (2026-12-20) =======================
+   What a desktop FPV trainer offers, here on the real world of the simulator:
+     · any USB radio or gamepad (Gamepad API) with a calibration of its own, stick modes 1–4, expo, a stick monitor
+     · an FPV quad with angle / horizon / acro, rates, camera tilt and a throttle that is the stick position
+     · a radio-control fixed-wing trainer that takes off from the ground
+     · faults: GPS loss (attitude mode), gusts, low battery, loss of power, compass error, lost link; an examiner who picks one
+     · return-to-home, a pilot's view from the ground (line of sight), a split screen for phone headsets with head tracking
+   Part 2 (98_school_field.js) holds the practice fields and lessons, part 3 (99_school_ui.js) the pages and the HUD.
+   Nothing here changes a film: every hook is skipped while a tour or the Studio runs (TOUR.on).                         */
+const SCH_KEY = 'aero7:school';
+const SCH_SAVE = ['type', 'rcPlane', 'fpvMode', 'stickMode', 'expo', 'dead', 'rc', 'rates', 'tilt', 'exam', 'examiner', 'sticks', 'best', 'laps'];
+const SCH = {
+  type: 'cam', rcPlane: false, fpvMode: 'angle', stickMode: 2, expo: 0.25, dead: 0.04, rc: null, rates: 'std', tilt: 25, exam: false, examiner: false, sticks: false,
+  best: {}, laps: {},
+  vr: false, gyro: null, noPad: false, thr: 0, last: null, lesson: null, group: null, floor: null, pilot: null, field: null, home: null, rth: null,
+  fault: { gps: false, wind: false, batt: false, motor: false, compass: false, link: 0 }, exT: 0, exNext: 0, calib: null, ghost: null,
+};
+try { const s = JSON.parse(LS.get(SCH_KEY) || '{}'); for (const k of SCH_SAVE) if (s[k] != null) SCH[k] = s[k]; } catch { }
+const schSave = () => { const o = {}; for (const k of SCH_SAVE) o[k] = SCH[k]; LS.set(SCH_KEY, JSON.stringify(o)); };
+const SCH_RATES = { soft: [360, 300, 0.35], std: [670, 480, 0.5], race: [900, 620, 0.62] };   // roll & pitch °/s, yaw °/s, expo
+const FPV_MODES = ['angle', 'horizon', 'acro'];
+const schWrap = a => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
+const _sv1 = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sv3 = new THREE.Vector3(), _sq1 = new THREE.Quaternion(), _sq2 = new THREE.Quaternion(), _se1 = new THREE.Euler(0, 0, 0, 'YXZ'), _s2 = new THREE.Vector2();
+
+/* ---------- the radio: calibrated channels, or two sticks read by stick mode ---------- */
+function schPads() { try { return [...(navigator.getGamepads?.() || [])].filter(Boolean); } catch { return []; } }
+function schPad() { const c = SCH.rc; if (!c) return null; const ps = schPads(); return ps.find(p => p.id === c.id) || null; }
+const schCh = (c, raw) => { const v = raw >= c.mid ? (raw - c.mid) / Math.max(1e-3, c.hi - c.mid) : (raw - c.mid) / Math.max(1e-3, c.mid - c.lo); return clamp(c.inv ? -v : v, -1, 1); };
+const schExpo = (v, e) => v * (1 - e) + v * v * v * e;
+const schDead = (v, d) => Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d);
+/* channels −1…1: thr up, yaw right, pit forward, rol right */
+function schRc() {
+  const gp = schPad(), c = SCH.rc; if (!gp) return null; const o = { abs: true, live: true };
+  for (const k of ['thr', 'yaw', 'pit', 'rol']) { const ch = c.ch[k]; o[k] = ch ? schCh(ch, gp.axes[ch.i] || 0) : 0; }
+  o.yaw = schDead(o.yaw, SCH.dead); o.pit = schDead(o.pit, SCH.dead); o.rol = schDead(o.rol, SCH.dead); return o;
+}
+function schTwoSticks() {
+  let lx = STICK.L.x, ly = STICK.L.y, rx = STICK.R.x, ry = STICK.R.y; const gp = SCH.rc ? null : schPads()[0];
+  if (gp) { const a = i => dz(gp.axes[i] || 0); lx = pick(lx, a(0)); ly = pick(ly, -a(1)); rx = pick(rx, a(2)); ry = pick(ry, -a(3)); }
+  const m = SCH.stickMode, sw = m === 1 || m === 3;
+  return { thr: sw ? ry : ly, pit: sw ? ly : ry, yaw: m >= 3 ? rx : lx, rol: m >= 3 ? lx : rx, abs: false, live: !!gp || !!(lx || ly || rx || ry) };
+}
+/* the engine's reader (readInput0) keeps the keys; sticks and radio come in here, by stick mode and calibration */
+function readInput(dt) {
+  const kind = APP.kind;
+  if (TOUR.on || (kind !== 'drone' && kind !== 'rov' && kind !== 'plane')) return readInput0(dt);
+  const L = STICK.L, R = STICK.R, sv = [L.x, L.y, R.x, R.y], s = schRc() || schTwoSticks(); L.x = L.y = R.x = R.y = 0; SCH.noPad = true;
+  let inp; try { inp = readInput0(dt); } finally { L.x = sv[0]; L.y = sv[1]; R.x = sv[2]; R.y = sv[3]; SCH.noPad = false; }
+  const x = v => schExpo(v, SCH.expo), yaw = x(s.yaw), pit = x(s.pit), rol = x(s.rol);
+  if (kind === 'plane') { inp.throttle = pick(inp.throttle, s.abs ? 0 : s.thr); inp.yaw = pick(inp.yaw, yaw); inp.pitch = pick(inp.pitch, -pit); inp.roll = pick(inp.roll, rol); if (s.abs) { inp.thrAbs = (s.thr + 1) / 2; if (APP.veh?.sub !== 'rc') inp.throttle = clamp((inp.thrAbs - (APP.veh?.throttle ?? 0)) * 6, -1, 1); } }
+  else { inp.up = pick(inp.up, s.abs && APP.veh?.sub === 'fpv' ? 0 : s.thr); inp.yaw = pick(inp.yaw, -yaw); inp.fwd = pick(inp.fwd, pit); inp.right = pick(inp.right, rol); if (s.abs) inp.thrAbs = (s.thr + 1) / 2; }
+  if (SCH.fault.link > 0 && kind === 'drone' && !APP.veh?.sub) { inp.up = inp.yaw = inp.fwd = inp.right = 0; inp.lost = true; }
+  SCH.last = kind === 'plane' ? { thr: inp.thrAbs != null ? inp.thrAbs * 2 - 1 : (APP.veh?.throttle ?? 0) * 2 - 1, yaw: inp.yaw, pit: -inp.pitch, rol: inp.roll }
+    : { thr: inp.thrAbs != null ? inp.thrAbs * 2 - 1 : APP.veh?.sub === 'fpv' ? SCH.thr * 2 - 1 : inp.up, yaw: -inp.yaw, pit: inp.fwd, rol: inp.right };
+  return inp;
+}
+
+/* ---------- calibration: which axis is which stick, which way it runs, how far it travels ---------- */
+const SCH_CAL_STEPS = ['pick', 'centre', 'thr', 'yaw', 'pit', 'rol', 'range', 'done'];
+function schCalStart() { SCH.calib = { step: 'pick', id: null, base: null, ch: {}, lo: [], hi: [], seen: null, cand: null }; }
+function schCalPad() { const C = SCH.calib, ps = schPads(); return C.id ? ps.find(p => p.id === C.id) : null; }
+/* called while the calibration page is open; returns what the page shows */
+function schCalTick() {
+  const C = SCH.calib; if (!C) return null; const ps = schPads();
+  if (C.step === 'pick') {      // the radio is the device whose sticks or buttons move
+    for (const p of ps) { const k = p.index + '|' + p.id, a0 = (C.seen ||= {})[k] ||= [...p.axes]; if (p.axes.some((v, i) => Math.abs(v - a0[i]) > 0.35) || p.buttons.some(b => b.pressed)) { C.id = p.id; C.step = 'centre'; break; } }
+    return { step: C.step, pads: ps.map(p => p.id) };
+  }
+  const gp = schCalPad(); if (!gp) return { step: C.step, lost: true, pads: ps.map(p => p.id) };
+  const ax = [...gp.axes];
+  if (['thr', 'yaw', 'pit', 'rol'].includes(C.step) && C.base) {     // the axis that moved furthest from rest, among those not yet taken
+    const used = new Set(Object.values(C.ch).map(c => c.i)); let bi = -1, bd = 0.3;
+    ax.forEach((v, i) => { const d = Math.abs(v - C.base[i]); if (!used.has(i) && d > bd) { bd = d; bi = i; } });
+    C.cand = bi < 0 ? null : { i: bi, v: ax[bi], inv: ax[bi] < C.base[bi] };
+  }
+  if (C.step === 'range') ax.forEach((v, i) => { C.lo[i] = Math.min(C.lo[i] ?? v, v); C.hi[i] = Math.max(C.hi[i] ?? v, v); });
+  return { step: C.step, axes: ax, cand: C.cand, ch: C.ch, id: gp.id };
+}
+/* the "next" button: false when the step is not yet answered */
+function schCalNext() {
+  const C = SCH.calib, gp = C && schCalPad(); if (!C || !gp) return false; const i = SCH_CAL_STEPS.indexOf(C.step);
+  if (C.step === 'centre') { C.base = [...gp.axes]; C.base0 = [...gp.axes]; C.cand = null; }
+  else if (['thr', 'yaw', 'pit', 'rol'].includes(C.step)) { if (!C.cand) return false; C.ch[C.step] = { i: C.cand.i, inv: C.cand.inv }; C.cand = null; C.base = C.base.map((b, k) => C.step === 'thr' && k === C.ch.thr.i ? gp.axes[k] : b); }
+  else if (C.step === 'range') {
+    const ch = {};
+    for (const k of ['thr', 'yaw', 'pit', 'rol']) { const c = C.ch[k], lo = C.lo[c.i], hi = C.hi[c.i]; if (!(hi - lo > 0.5)) return false; ch[k] = { i: c.i, inv: c.inv, lo, hi, mid: k === 'thr' ? (lo + hi) / 2 : clamp(schCalMid(C, c.i), lo + 0.1, hi - 0.1) }; }
+    SCH.rc = { id: gp.id, ch }; schSave();
+  }
+  C.step = SCH_CAL_STEPS[i + 1]; if (C.step === 'range') { C.lo = []; C.hi = []; } return true;
+}
+const schCalMid = (C, i) => C.base0?.[i] ?? 0;
+
+/* ---------- FPV quad: body rates, thrust along the body, drag; angle / horizon / acro ---------- */
+function schRate(x, max, expo, centre = 200) { const a = Math.abs(x), mv = Math.max(0, max - centre); return (x * centre + Math.sign(x) * mv * a * (Math.pow(a, 5) * expo + a * (1 - expo))) * rad; }
+class FpvPhysics {
+  constructor() {
+    this.kind = 'drone'; this.sub = 'fpv'; this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.w = new THREE.Vector3();
+    this.heading = 0; this.pitch = 0; this.roll = 0; this.mode = 'angle'; this.landed = true; this.crashed = false; this.battery = 1; this.gimbal = 0; this.thrust = 0; this.mot = 0;
+    this.warn = ''; this.agl = 0; this.twr = 5; this.camD = [2.3, 0.7]; this.sizeK = 0.6; this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._q = new THREE.Quaternion(); this._v = new THREE.Vector3(); this._up = new THREE.Vector3();
+  }
+  spawn(X, Y, Z, h) { this.pos.set(X, Y, Z); this.vel.set(0, 0, 0); this.w.set(0, 0, 0); this.quat.setFromEuler(this._e.set(0, h, 0, 'YXZ')); this.heading = h; this.pitch = this.roll = 0; this.landed = true; this.crashed = false; this.battery = 1; this.mot = 0; SCH.thr = 0; this._lab = null; this._pk = null; this.aT = 0; }
+  cycleMode() { this.mode = FPV_MODES[(FPV_MODES.indexOf(this.mode) + 1) % FPV_MODES.length]; SCH.fpvMode = this.mode; schSave(); toast(t('sch.mode.' + this.mode), 1600); }
+  step(dt, inp, env, t) {
+    if (this.crashed) return;
+    const F = SCH.fault, g = env.groundAt(this.pos.x, this.pos.z), roof = env.roofAt?.(this.pos.x, this.pos.z), floor = Math.max(g, roof ? roof.top : -1e9);
+    // throttle: the stick position with a radio; keys and sprung sticks move a throttle that stays where it is left
+    if (inp.thrAbs != null) SCH.thr = inp.thrAbs; else SCH.thr = clamp(SCH.thr + inp.up * dt * 0.75, 0, 1);
+    let thr = this.battery <= 0 ? Math.min(SCH.thr, 0.12) : SCH.thr;
+    if (this.landed) {
+      this.pos.y = floor + 0.08; this.vel.set(0, 0, 0); this.w.set(0, 0, 0); this.mot = 0; this.thrust = 0; this.agl = this.pos.y - g; this._lab = null;
+      const e = this._e.setFromQuaternion(this.quat, 'YXZ'); e.x *= 0.85; e.z *= 0.85; this.quat.setFromEuler(e); this.heading = e.y; this.pitch = e.x; this.roll = e.z;
+      if (thr > 0.14 && this.battery > 0) this.landed = false; else { this.warn = this.battery <= 0 ? 'warn.battOut' : ''; return; }
+    }
+    const e = this._e.setFromQuaternion(this.quat, 'YXZ'), R = SCH_RATES[SCH.rates] || SCH_RATES.std, sf = inp.fwd, sr = inp.right, sy = inp.yaw;
+    // commanded body rates (x nose up, y yaw left, z roll left)
+    let ax = -schRate(sf, R[0], R[2]), az = -schRate(sr, R[0], R[2]); const ay = schRate(sy, R[1], R[2] * 0.6);
+    if (this.mode !== 'acro') {
+      const A = (this.mode === 'angle' ? 50 : 62) * rad, lx = clamp((-sf * A - e.x) * 8, -7, 7), lz = clamp((-sr * A - e.z) * 8, -7, 7);
+      const k = this.mode === 'horizon' ? clamp((Math.max(Math.abs(sf), Math.abs(sr)) - 0.78) / 0.17, 0, 1) : 0; ax = lerp(lx, ax, k); az = lerp(lz, az, k);
+    }
+    let wy = ay;
+    if (F.motor) { wy += 5.5 * this.mot; ax += Math.sin(t * 37) * 1.2 * this.mot; az += Math.cos(t * 31) * 1.2 * this.mot; }
+    if (LAB.fly) labAxes(this, dt, ax, wy, az);                             // the flight lab's loop: rate PID, delay, motor lag (src/100_lab.js)
+    else { const kw = 1 - Math.exp(-dt * 32); this.w.x += (ax - this.w.x) * kw; this.w.y += (wy - this.w.y) * kw; this.w.z += (az - this.w.z) * kw; }
+    const ang = this.w.length() * dt; if (ang > 0) { this._q.setFromAxisAngle(this._v.copy(this.w).normalize(), ang); this.quat.multiply(this._q).normalize(); }
+    this.mot += (thr - this.mot) * (1 - Math.exp(-dt / 0.045));
+    const up = this._up.set(0, 1, 0).applyQuaternion(this.quat);
+    let aT = this.mot * this.twr * G0 * (LAB.fly ? labPower(this, dt, this.aT || G0) : 0.8 + 0.2 * this.battery) * (F.motor ? 0.72 : 1);   // the lab's pack: its mass and its voltage under load
+    if (this.mode === 'angle') aT = Math.min(aT / Math.max(0.55, up.y), this.twr * G0);   // angle mode holds its height through a tilt
+    this.aT = aT; const w = env.wind(this.pos), rx = this.vel.x - w.x, ry = this.vel.y - w.y, rz = this.vel.z - w.z, rs = Math.hypot(rx, ry, rz), kd = 0.18 + 0.016 * rs;
+    this.vel.x += (up.x * aT - kd * rx) * dt; this.vel.y += (up.y * aT - kd * ry - G0) * dt; this.vel.z += (up.z * aT - kd * rz) * dt;
+    this.pos.addScaledVector(this.vel, dt);
+    const e2 = this._e.setFromQuaternion(this.quat, 'YXZ'); this.heading = e2.y; this.pitch = e2.x; this.roll = e2.z; this.thrust = this.mot; this.gimbal = SCH.tilt * rad;
+    if (!LAB.fly) { this.battery = Math.max(0, this.battery - dt / 270 * (0.25 + 1.6 * this.mot * this.mot) * (F.batt ? 4 : 1)); if (F.batt) this.battery = Math.min(this.battery, 0.16); }
+    const g2 = env.groundAt(this.pos.x, this.pos.z), roof2 = env.roofAt?.(this.pos.x, this.pos.z), fl = Math.max(g2, roof2 ? roof2.top : -1e9); this.agl = this.pos.y - g2;
+    if (roof2 && this.pos.y < roof2.top - 0.5 && this.pos.y > roof2.base) { this.crash('warn.crashBuilding'); return; }
+    if (this.pos.y < fl + 0.08) {
+      const impact = -this.vel.y, hs = Math.hypot(this.vel.x, this.vel.z);
+      if (impact > 6 || hs > 9 || up.y < 0.45) { this.crash(roof2 ? 'warn.crashRoof' : 'warn.crashGround'); return; }
+      this.pos.y = fl + 0.08; this.vel.y = 0; this.vel.x *= 0.5; this.vel.z *= 0.5; if (thr < 0.12 && hs < 1.5) this.landed = true;
+    }
+    if (env.isWater?.(this.pos.x, this.pos.z) && this.pos.y < env.waterLevel + 0.15) { this.crash('warn.crashWater'); return; }
+    this.warn = this.battery <= 0 ? 'warn.battOut' : F.motor ? 'sch.w.motor' : this.battery < 0.2 ? 'warn.battLow' : this.agl > 120 ? 'warn.altLegal' : '';
+  }
+  crash(why) { this.crashed = true; this.vel.set(0, 0, 0); this.w.set(0, 0, 0); this.warn = 'warn.crashed'; this.why = why; SCH.thr = 0; }
+}
+
+/* ---------- the camera drone with faults and return-to-home ---------- */
+class SchDrone extends DronePhysics {
+  step(dt, inp, env, t) {
+    const F = SCH.fault, m0 = this.mode; let i2 = inp;
+    if (SCH.rth && !this.landed && !this.crashed) i2 = schRthInput(this, inp);
+    if (F.gps || SCH.floor?.roof && schUnderRoof(this.pos)) this.mode = 'A';                   // no satellites: attitude mode, the wind carries the aircraft
+    if (F.motor) i2 = { up: i2.up - 0.32, yaw: clamp(i2.yaw + 0.5, -1, 1), fwd: i2.fwd * 0.6 + Math.sin(t * 7) * 0.22, right: i2.right * 0.6 + Math.cos(t * 5.3) * 0.22 };
+    const was = this.landed; super.step(dt, i2, env, t);
+    const noGps = this.mode !== m0; this.mode = m0;
+    if (was && !this.landed) SCH.home = { x: this.pos.x, y: this.pos.y, z: this.pos.z };       // home point: where it left the ground
+    if (this.crashed) return;
+    if (F.compass && !this.landed) { this.heading += Math.sin(t * 0.7) * 0.45 * dt; this.vel.x += Math.cos(t * 1.1) * 1.6 * dt; this.vel.z += Math.sin(t * 1.1) * 1.6 * dt; }
+    if (F.batt) { this.battery = Math.min(this.battery, 0.16); if (!this.landed) this.battery = Math.max(0, this.battery - dt / 260); }
+    if (!this.warn || this.warn === 'warn.altLegal') this.warn = inp.lost ? 'sch.w.link' : F.motor ? 'sch.w.motor' : noGps ? 'sch.w.gps' : F.compass ? 'sch.w.compass' : SCH.rth ? 'sch.w.rth' : this.warn;
+  }
+}
+/* return-to-home: climb to 30 m above home (or stay higher), fly back nose first, come down over the home point */
+function schRthInput(v, inp) {
+  const H = SCH.home, R = SCH.rth; if (!H) { SCH.rth = null; return inp; }
+  if (!inp.lost && !R.auto && (Math.abs(inp.fwd) > 0.5 || Math.abs(inp.right) > 0.5)) { SCH.rth = null; toast(t('sch.rth.cancel'), 2500); return inp; }
+  const dx = H.x - v.pos.x, dz = H.z - v.pos.z, d = Math.hypot(dx, dz), alt = H.y + 30, o = { up: 0, yaw: 0, fwd: 0, right: 0 };
+  if (d > 4) {
+    if (R.ph === 'climb') { o.up = clamp((alt - v.pos.y) * 0.5, -0.2, 1); if (v.pos.y > alt - 1.5) R.ph = 'home'; }
+    else { const err = schWrap(Math.atan2(-dx, -dz) - v.heading); o.yaw = clamp(err * 2, -1, 1); o.fwd = Math.abs(err) < 0.35 ? clamp(d / 25, 0.15, 0.8) : 0; o.up = clamp((Math.max(alt, R.keep) - v.pos.y) * 0.4, -0.4, 0.6); R.ph = 'home'; }
+  } else { const f = fwdOf(v.heading, _sv1), r = rightOf(v.heading, _sv2); o.fwd = clamp((dx * f.x + dz * f.z) * 0.25, -0.3, 0.3); o.right = clamp((dx * r.x + dz * r.z) * 0.25, -0.3, 0.3); o.up = -0.6; R.ph = 'land'; }
+  if (R.auto && !inp.lost) R.auto = false;                                                          // the link is back: the pilot may take over
+  return o;
+}
+function schRth(auto) {
+  const v = APP.veh; if (APP.kind !== 'drone' || v?.sub === 'fpv' || !v || v.landed || v.crashed) return;
+  if (SCH.rth) { SCH.rth = null; toast(t('sch.rth.cancel'), 2500); return; }
+  if (SCH.fault.gps) { toast(t('sch.rth.nogps'), 3500); return; }
+  if (!SCH.home) SCH.home = APP.spawnAt ? { ...APP.spawnAt } : null; if (!SCH.home) return;
+  SCH.rth = { ph: 'climb', auto: !!auto, keep: v.pos.y }; toast(t(auto ? 'sch.rth.auto' : 'sch.rth.on'), 3500);
+}
+
+/* ---------- radio-control fixed-wing trainer: the engine's aeroplane model at 1.4 m span, 1.8 kg, from the ground ---------- */
+class RcPlanePhysics {
+  constructor() {
+    this.kind = 'plane'; this.sub = 'rc'; this.m = 1.8; this.S = 0.36; this.CL0 = 0.3; this.CLa = 4.8; this.aStall = 13 * rad; this.CD0 = 0.045; this.kInd = 0.07; this.Tmax = 12; this.vref = 14; this.gear = 0.14;
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.quat = new THREE.Quaternion(); this.w = new THREE.Vector3(); this.camD = [4.6, 1.3]; this.sizeK = 0.13;
+    this.throttle = 0; this.trim = 2 * rad; this.crashed = false; this.onGround = true; this.alpha = 0; this.beta = 0; this.airspeed = 0; this.agl = 0; this.warn = ''; this.heading = 0; this.pitch = 0; this.roll = 0;
+    this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler();
+  }
+  spawn(X, Y, Z, h, speed = 0) { this.pos.set(X, Y, Z); this.quat.setFromEuler(new THREE.Euler(0, h, 0, 'YXZ')); this.vel.copy(fwdOf(h)).multiplyScalar(speed); this.w.set(0, 0, 0); this.crashed = false; this.onGround = speed < 1; this.throttle = speed > 1 ? 0.6 : 0; this.trim = 2 * rad; this.heading = h; this.pitch = this.roll = 0; this.touch = null; }
+  step(dt, inp, env) {
+    if (this.crashed) return;
+    this.throttle = inp.thrAbs != null ? inp.thrAbs : clamp(this.throttle + inp.throttle * dt * 0.7, 0, 1);
+    const qi = this._q.copy(this.quat).invert(), wind = env.wind(this.pos), va = this._v.copy(this.vel).sub(wind).applyQuaternion(qi);
+    const u = -va.z, V = Math.max(0.1, va.length()), alpha = Math.atan2(-va.y, Math.max(0.1, u)), beta = Math.atan2(va.x, Math.max(0.1, u));
+    this.alpha = alpha; this.beta = beta; this.airspeed = V;
+    const rho = airDensity(this.pos.y), qbar = 0.5 * rho * V * V, s = qbar / (0.5 * 1.225 * this.vref * this.vref), aAbs = Math.abs(alpha), CLmax = this.CL0 + this.CLa * this.aStall;
+    const CL = aAbs < this.aStall ? this.CL0 + this.CLa * alpha : Math.sign(alpha) * CLmax * Math.max(0.45, 1 - (aAbs - this.aStall) * 2.5);
+    const CD = this.CD0 + this.kInd * CL * CL + (aAbs > this.aStall ? 0.5 * (aAbs - this.aStall) : 0), F = this._f.set(0, 0, 0), ln = Math.hypot(u, va.y) || 1;
+    F.y += qbar * this.S * CL * (u / ln); F.z += qbar * this.S * CL * (va.y / ln); F.addScaledVector(va, -qbar * this.S * CD / V); F.x += -qbar * this.S * 0.6 * beta;
+    F.z += -this.throttle * this.Tmax * Math.max(0, 1 - Math.max(0, u) / 30);
+    F.applyQuaternion(this.quat); F.y -= this.m * G0;
+    const de = inp.pitch, da = inp.roll, dr = inp.yaw, w = this.w, ss = Math.min(Math.max(s, 0.02), 2.2);
+    if (inp.assist && Math.abs(de) < 0.05) this.trim += clamp(-this.vel.y * 0.006, -0.03, 0.03) * dt; this.trim = clamp(this.trim, -0.05, 0.2);
+    w.x += (ss * (5 * de + 14 * (this.trim - alpha)) - 5 * Math.sqrt(ss) * w.x) * dt;
+    w.z += (ss * (-8 * da + 1.2 * beta) - 5.5 * Math.sqrt(ss) * w.z) * dt;
+    w.y += (ss * (-2.6 * dr - 4 * beta) - 2.4 * Math.sqrt(ss) * w.y) * dt;
+    if (inp.assist && Math.abs(da) < 0.05) { const e = this._e.setFromQuaternion(this.quat, 'YXZ'); w.z += -e.z * 1.4 * dt * ss; }
+    const ang = w.length() * dt; if (ang > 0) { this._q.setFromAxisAngle(this._v.copy(w).normalize(), ang); this.quat.multiply(this._q).normalize(); }
+    this.vel.addScaledVector(F, dt / this.m); this.pos.addScaledVector(this.vel, dt);
+    const e = this._e.setFromQuaternion(this.quat, 'YXZ'); this.heading = e.y; this.pitch = e.x; this.roll = e.z;
+    const g = env.groundAt(this.pos.x, this.pos.z); this.agl = this.pos.y - g; const roof = env.roofAt?.(this.pos.x, this.pos.z);
+    if (roof && this.pos.y < roof.top && this.pos.y > roof.base) { this.crash('warn.crashBuilding'); return; }
+    if (env.isWater?.(this.pos.x, this.pos.z) && this.pos.y < env.waterLevel + 0.2) { this.crash('warn.crashSea'); return; }
+    if (this.pos.y < g + this.gear) {
+      const vs = -this.vel.y;
+      if (!this.onGround && (vs > 3.2 || Math.abs(this.roll) > 0.35 || this.pitch < -0.22)) { this.crash('warn.crashGround'); return; }
+      if (!this.onGround) this.touch = { vs, t: APP.t };
+      this.onGround = true; this.pos.y = g + this.gear; this.vel.y = Math.max(0, this.vel.y);
+      const hs = Math.hypot(this.vel.x, this.vel.z), dec = (0.05 + (inp.brake ? 0.4 : 0)) * G0 * dt; if (hs > 0) { const k = Math.max(0, hs - dec) / hs; this.vel.x *= k; this.vel.z *= k; }
+      if (hs > 0.3) { const hd = Math.atan2(-this.vel.x, -this.vel.z), er = schWrap(hd - e.y); e.y += er * Math.min(1, dt * 3); }   // the wheels keep it rolling straight
+      e.y += -dr * Math.min(1, hs / 3) * 1.2 * dt; e.z *= 0.8; e.x = Math.max(e.x, 0) * (hs < 4 ? 0.9 : 1); this.quat.setFromEuler(e); w.z *= 0.6; w.y *= 0.6; w.x = Math.max(w.x, -0.2);
+    } else if (this.agl > 1) this.onGround = false;
+    this.warn = aAbs > this.aStall - 0.035 && !this.onGround ? 'warn.stall' : '';
+  }
+  crash(why) { this.crashed = true; this.vel.set(0, 0, 0); this.w.set(0, 0, 0); this.warn = 'warn.crashed'; this.why = why; }
+}
+
+/* ---------- which aircraft a spawn makes, and its model ---------- */
+const schPlain = () => TOUR.on || !!TOUR.studio || new URLSearchParams(location.search).has('studio');     // films and the Studio fly the engine's own aircraft
+function schVehicle(kind) {
+  if (schPlain()) return new VEH_CLASS[kind]();
+  if (kind === 'drone') return SCH.type === 'fpv' ? new FpvPhysics() : new SchDrone();
+  if (kind === 'plane' && SCH.rcPlane) return new RcPlanePhysics();
+  return new VEH_CLASS[kind]();
+}
+function schModel(kind, v) {
+  const m = VEH_MODEL[kind](); if (v.sub === 'fpv') m.scale.setScalar(0.6); else if (v.sub === 'rc') m.scale.setScalar(0.13);
+  if (v.sub === 'fpv' || v.sub === 'rc') { const g = new THREE.Group(); g.add(m); g.userData = m.userData; return g; }   // the scale stays on the inner model
+  return m;
+}
+async function schSetType(type) {     // 'cam' | 'fpv' | 'rc' | 'plane'
+  if (type === 'rc' || type === 'plane') { SCH.rcPlane = type === 'rc'; schSave(); await spawn('plane'); }
+  else { SCH.type = type; schSave(); await spawn('drone'); }
+  APP.started = true; APP.paused = false; $('#startOverlay').hidden = true; updateDock();
+}
+
+/* ---------- faults: gusts and the examiner (the others act inside the aircraft) ---------- */
+const SCH_FAULTS = ['gps', 'wind', 'batt', 'motor', 'compass', 'link'];
+function schFault(k, on) {
+  const F = SCH.fault; if (k === 'link') { F.link = on ? 14 : 0; if (on) schRth(true); } else F[k] = !!on;
+  if (k === 'gps' && on && SCH.rth) SCH.rth = null;
+  if (on) toast(t('sch.fault.on', { f: t('sch.f.' + k) }), 4000);
+  schUiSync?.();
+}
+function schFaultTick(dt) {
+  const F = SCH.fault, v = APP.veh;
+  if (F.link > 0) { F.link -= dt; if (F.link <= 0) { F.link = 0; toast(t('sch.fault.linkBack'), 4000); schUiSync?.(); } }
+  if (F.wind) { const a = APP.t * 0.21, s = 9 + 2.5 * Math.sin(APP.t * 0.9), k = Math.min(1, dt * 1.5); APP.gust.x += (Math.sin(a) * s - APP.gust.x) * k; APP.gust.z += (Math.cos(a) * s - APP.gust.z) * k; }
+  if (SCH.examiner && !SCH.lesson && v && (v.kind === 'drone') && !v.landed && !v.crashed) {      // the examiner: one fault at a time, when it is not expected
+    SCH.exT += dt;
+    if (SCH.exOn && SCH.exT > 25) { schFault(SCH.exOn, false); SCH.exOn = null; SCH.exT = 0; SCH.exNext = 35 + Math.random() * 50; toast(t('sch.fault.off'), 3000); }
+    else if (!SCH.exOn && SCH.exT > (SCH.exNext || 30)) { const ks = v.sub === 'fpv' ? ['wind', 'batt', 'motor'] : SCH_FAULTS; SCH.exOn = ks[Math.floor(Math.random() * ks.length)]; SCH.exT = 0; schFault(SCH.exOn, true); }
+  }
+}
+function schFaultsOff() { const F = SCH.fault; for (const k of SCH_FAULTS) F[k] = k === 'link' ? 0 : false; SCH.exOn = null; SCH.exT = 0; SCH.rth = null; }
+
+/* ---------- views: the pilot's eye on the ground, the FPV quad's fixed camera, the model's cockpit ---------- */
+function schPilot() {
+  if (SCH.pilot) return SCH.pilot; const s = APP.spawnAt; if (!s) return null; const f = fwdOf(s.h, _sv1), x = s.x - f.x * 6, z = s.z - f.z * 6;
+  return SCH.pilot = { x, z, y: ENV.groundAt(x, z) + 1.6 };
+}
+function schCamera(dt) {
+  const v = APP.veh, L = APP.look;
+  if (APP.cam === 'los') {
+    const P = schPilot(); if (!P) return; camera.position.set(P.x, Math.max(P.y, ENV.groundAt(P.x, P.z) + 1.6), P.z); camera.lookAt(v.pos.x, v.pos.y, v.pos.z);
+    const d = camera.position.distanceTo(v.pos), z = clamp(d / 22, 1, 4); if (Math.abs(z - APP.zoom) > 0.04) { APP.zoom = z; applyFov(); }
+    camSmooth.init = false; return;
+  }
+  if (APP.cam === 'fpv' && (v.sub === 'fpv' || v.sub === 'rc')) {
+    camera.quaternion.copy(v.quat); if (v.sub === 'fpv') camera.rotateX(SCH.tilt * rad);
+    camera.position.copy(v.pos).add(_sv1.set(0, v.sub === 'fpv' ? 0.05 : 0.12, v.sub === 'fpv' ? -0.06 : -0.1).applyQuaternion(v.quat)); camera.rotateY(L.yaw); camera.rotateX(L.pitch);
+  }
+}
+/* head tracking for a phone in a headset: the phone's turn becomes the free look */
+function schGyro(on) {
+  if (!on) { if (SCH.gyro) removeEventListener('deviceorientation', SCH.gyro.fn); SCH.gyro = null; APP.look.yaw = APP.look.pitch = 0; return; }
+  const G = SCH.gyro = { y0: null, fn: null }, q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5)), zee = new THREE.Vector3(0, 0, 1), eu = new THREE.Euler(), q = new THREE.Quaternion();
+  G.fn = ev => {
+    if (ev.alpha == null) return; const or = (screen.orientation?.angle ?? window.orientation ?? 0) * rad;
+    eu.set(ev.beta * rad, ev.alpha * rad, -ev.gamma * rad, 'YXZ'); q.setFromEuler(eu).multiply(q1).multiply(q0.setFromAxisAngle(zee, -or));
+    const e = _se1.setFromQuaternion(q, 'YXZ'); if (G.y0 == null) G.y0 = e.y; APP.look.yaw = schWrap(e.y - G.y0); APP.look.pitch = clamp(e.x, -1.3, 1.3); APP.look.idle = 0;
+  };
+  const go = () => addEventListener('deviceorientation', G.fn);
+  try { const rq = globalThis.DeviceOrientationEvent?.requestPermission; if (rq) rq.call(DeviceOrientationEvent).then(s => { if (s === 'granted') go(); else { SCH.gyro = null; toast(t('sch.vr.denied'), 4000); schUiSync?.(); } }).catch(() => { SCH.gyro = null; }); else go(); } catch { go(); }
+}
+/* split screen for a phone headset: the scene twice, a hand's width apart (no lens correction, no bloom) */
+const SCH_ST = new THREE.StereoCamera(); SCH_ST.eyeSep = 0.064; SCH_ST.aspect = 0.5;
+function schStereo() {
+  if (!SCH.vr || TOUR.on || !renderer) return false; const r = renderer, s = r.getSize(_s2), w = s.x, h = s.y;
+  camera.updateMatrixWorld(); SCH_ST.update(camera); r.setRenderTarget(null); r.setScissorTest(true);
+  r.setScissor(0, 0, w / 2, h); r.setViewport(0, 0, w / 2, h); r.render(scene, SCH_ST.cameraL);
+  r.setScissor(w / 2, 0, w / 2, h); r.setViewport(w / 2, 0, w / 2, h); r.render(scene, SCH_ST.cameraR);
+  r.setScissorTest(false); r.setViewport(0, 0, w, h); return true;
+}
+
+/* ---------- every frame (not in a film) ---------- */
+function schFrame(dt, dtr) {
+  let v = APP.veh; const run = !APP.paused; if (!v || schPlain()) return;
+  if (v.constructor === DronePhysics) v = APP.veh = Object.assign(new SchDrone(), v);        // a drone made during a film joins the school afterwards
+  if (run) { schFaultTick(dt); if (SCH.lesson) { APP.autoTakeoff = false; schLessonTick(dt); } schFieldTick?.(dt); }
+  if (SCH.rth && (v.landed || v.crashed)) { SCH.rth = null; if (v.landed) toast(t('sch.rth.done'), 3000); }
+  if (SCH.gyro) APP.look.idle = 0;
+  if (SCH.wasLos && APP.cam !== 'los') { APP.zoom = 1; applyFov(); } SCH.wasLos = APP.cam === 'los';
+  schCamera(dt); schHudTick?.(dt);
+}
+/* a new place or a new aircraft: fields, lessons and faults end */
+function schReset() { schLessonEnd?.(true); schFieldClear?.(); schFaultsOff(); SCH.pilot = null; SCH.home = null; if (APP.cam === 'los') { APP.cam = 'chase'; APP.zoom = 1; } }
+
+/* ======================= v7 · flight school, part 2: practice fields and lessons (2026-12-20) =======================
+   A field is a frame laid at the take-off point: u runs to the right of the take-off heading, v ahead, heights are above the
+   pad. Lines and cones lie on the real ground; a covered court and the soccer arena bring a flat floor of their own.
+   The licence practice follows the order and the tolerances of the CAA's 術科測驗基準 for multirotors (attitude mode, 1–2 m,
+   five seconds a station, a 2 m landing circle, ±1 m on the 12 × 5 m rectangle, ±2 m on the figure of eight and the side-on
+   run, a five-leg circuit of 80 × 20 m at 20 m). Where the cones stand is this simulator's own layout, and so is the score:
+   the CAA has no points, a 重大違失 fails the test.                                                                           */
+const SCH_C = { line: '#ffffff', pad: '#f0c879', cone: '#ff7a1a', ok: '#6fd3a5', next: '#f0c879', off: '#5a6a70', blue: '#58a6ff', red: '#ff5a4d' };
+const schGround0 = ENV.groundAt;
+ENV.groundAt = (x, z) => { const g = schGround0(x, z), S = SCH.floor, F = SCH.field; if (!S || !F) return g; const dx = x - F.ox, dz = z - F.oz, u = dx * F.rx + dz * F.rz, v = dx * F.fx + dz * F.fz; return Math.abs(u) <= S.hw && v >= S.v0 && v <= S.v1 ? Math.max(g, S.y) : g; };
+function schUnderRoof(p) { const S = SCH.floor, F = SCH.field; if (!S?.roof || !F) return false; const dx = p.x - F.ox, dz = p.z - F.oz, u = dx * F.rx + dz * F.rz, v = dx * F.fx + dz * F.fz; return Math.abs(u) <= S.hw && v >= S.v0 && v <= S.v1 && p.y < S.top; }
+
+function schFieldClear() { const F = SCH.field; if (F) { scene.remove(F.g); F.g.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); } SCH.field = null; SCH.floor = null; SCH.pilot = null; }
+function schFieldNew() {
+  schFieldClear(); const v = APP.veh, s = APP.spawnAt && (v.landed || v.onGround) ? APP.spawnAt : { x: v.pos.x, z: v.pos.z, h: v.heading };
+  const f = fwdOf(s.h), r = rightOf(s.h), g = new THREE.Group(); scene.add(g);
+  const F = SCH.field = { ox: s.x, oz: s.z, h: s.h, fx: f.x, fz: f.z, rx: r.x, rz: r.z, y0: schGround0(s.x, s.z), g, items: [], gates: [] };
+  const loc = F.loc = new THREE.Group(); loc.position.set(s.x, 0, s.z); loc.rotation.y = s.h; g.add(loc);     // children of loc: x = u, z = −v, y = world height
+  schSetPilot(0, -6); return F;
+}
+const schW = (u, v) => { const F = SCH.field; return { x: F.ox + F.rx * u + F.fx * v, z: F.oz + F.rz * u + F.fz * v }; };
+function schSetPilot(u, v) { const P = schW(u, v); SCH.pilot = { x: P.x, z: P.z, y: ENV.groundAt(P.x, P.z) + 1.6 }; }
+function schLoc(p) { const F = SCH.field, dx = p.x - F.ox, dz = p.z - F.oz; return { u: dx * F.rx + dz * F.rz, v: dx * F.fx + dz * F.fz, h: p.y - F.y0 }; }
+const schRel = v => schWrap(SCH.field.h - v.heading) * deg;                          // how far the nose has turned to the right of the take-off heading
+const schDense = (pts, step = 1) => { const out = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } out.push(pts[pts.length - 1]); return out; };
+const schArc = (cu, cv, r, a0, a1, n = 48) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cu + Math.sin(a) * r, cv + Math.cos(a) * r]; });   // a from "ahead", clockwise
+/* a flat ribbon on the ground through field points */
+function schRibbon(pts, color = SCH_C.line, w = 0.14, flatY = null) {
+  const n = pts.length, pos = new Float32Array(n * 6), idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)]; let du = b[0] - a[0], dv = b[1] - a[1]; const l = Math.hypot(du, dv) || 1; du /= l; dv /= l;
+    for (let s = 0; s < 2; s++) { const sg = s ? 1 : -1, W = schW(pts[i][0] - dv * sg * w / 2, pts[i][1] + du * sg * w / 2), k = (i * 2 + s) * 3; pos[k] = W.x; pos[k + 1] = (flatY ?? ENV.groundAt(W.x, W.z)) + 0.1; pos[k + 2] = W.z; }
+    if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  m.frustumCulled = false; m.renderOrder = 2; SCH.field.g.add(m); return m;
+}
+const schLine = (pts, color, w, flatY) => schRibbon(schDense(pts, 1), color, w, flatY);
+function schCone(u, v, color = SCH_C.cone, hgt = 0.5) { const W = schW(u, v), m = new THREE.Mesh(new THREE.ConeGeometry(0.2, hgt, 12), MAT(color)); m.position.set(W.x, ENV.groundAt(W.x, W.z) + hgt / 2, W.z); SCH.field.g.add(m); return m; }
+function schPadH(u = 0, v = 0, r = 1) { schRibbon(schArc(u, v, r, 0, Math.PI * 2, 40), SCH_C.pad, 0.12, SCH.floor?.y); for (const l of [[[u - 0.35, v - 0.45], [u - 0.35, v + 0.45]], [[u + 0.35, v - 0.45], [u + 0.35, v + 0.45]], [[u - 0.35, v], [u + 0.35, v]]]) schRibbon(l, SCH_C.pad, 0.1, SCH.floor?.y); }
+/* a ring to fly through: axis along the course; hgt above the ground under it */
+function schGate(u, v, hgt, du, dv, r = 2.2, color = SCH_C.off) {
+  const F = SCH.field, W = schW(u, v), l = Math.hypot(du, dv) || 1, nx = (F.rx * du + F.fx * dv) / l, nz = (F.rz * du + F.fz * dv) / l;
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, Math.max(0.09, r * 0.05), 8, 40), new THREE.MeshBasicMaterial({ color })); const y = ENV.groundAt(W.x, W.z) + hgt;
+  m.position.set(W.x, y, W.z); m.rotation.y = Math.atan2(nx, nz); F.g.add(m);
+  const G = { x: W.x, y, z: W.z, nx, nz, r, obj: m }; F.gates.push(G); return G;
+}
+/* did the aircraft pass the ring between two positions, front to back? 1 through, -1 past its outside, 0 not yet */
+function schGatePass(G, a, b) {
+  const s0 = (a.x - G.x) * G.nx + (a.z - G.z) * G.nz, s1 = (b.x - G.x) * G.nx + (b.z - G.z) * G.nz; if (!(s0 < 0 && s1 >= 0)) return 0;
+  const k = s0 / (s0 - s1), x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k, z = a.z + (b.z - a.z) * k, d = Math.hypot(x - G.x, y - G.y, z - G.z);
+  return d <= G.r ? 1 : d <= G.r * 4 ? -1 : 0;
+}
+function schGateRing(pts, r) { const n = pts.length; return pts.map((p, i) => { const a = pts[(i + n - 1) % n], b = pts[(i + 1) % n]; return schGate(p[0], p[1], p[2], b[0] - a[0], b[1] - a[1], r); }); }
+/* someone to find: a figure in a rescue-orange vest beside a ground panel */
+function schPerson(u, v) {
+  const W = schW(u, v), y = ENV.groundAt(W.x, W.z), g = new THREE.Group(); g.position.set(W.x, y, W.z);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.0, 4, 10), MAT('#ff6a1f')); body.position.y = 0.75; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), MAT('#e9d3b8')); head.position.y = 1.6; g.add(head);
+  const pan = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff6a1f', side: THREE.DoubleSide })); pan.position.set(1.8, 0.12, 0); g.add(pan);
+  SCH.field.g.add(g); return { x: W.x, y, z: W.z, obj: g, u, v };
+}
+function schTarget(u, v, r = 3) { schRibbon(schArc(u, v, r, 0, Math.PI * 2, 40), SCH_C.red, 0.25); schRibbon(schArc(u, v, 1, 0, Math.PI * 2, 24), SCH_C.red, 0.2); const W = schW(u, v); return { x: W.x, z: W.z, y: ENV.groundAt(W.x, W.z), r, u, v }; }
+/* a dry, open spot ahead of the pad for something to stand on */
+function schSpot(dMin, dMax, tries = 24) { for (let i = 0; i < tries; i++) { const a = (Math.random() - 0.5) * 2.4, d = dMin + Math.random() * (dMax - dMin), u = Math.sin(a) * d, v = Math.cos(a) * d + 10, W = schW(u, v); if (!ENV.isWater(W.x, W.z) && !VEC.roofAt(W.x, W.z)) return [u, v]; } return [0, dMin + 10]; }
+/* put the aircraft somewhere in the air (drills that begin away from the pad) */
+function schPut(u, v, hgt, relDeg = 0) {
+  const veh = APP.veh, W = schW(u, v), y = ENV.groundAt(W.x, W.z) + hgt, h = SCH.field.h - relDeg * rad;
+  if (!SCH.home) SCH.home = APP.spawnAt ? { ...APP.spawnAt } : null;
+  veh.spawn(W.x, y, W.z, h); veh.landed = false; veh.pos.y = y; if (veh.sub === 'fpv') SCH.thr = 1 / veh.twr; camSmooth.init = false;
+}
+
+/* ---------- a covered court (風雨球場): flat floor, roof on columns; no satellites under the roof ---------- */
+function schFlat(hw, v0, v1, extra) {
+  const F = schFieldNew(); let y = -1e9; for (let u = -hw; u <= hw; u += 2) for (let v = v0; v <= v1; v += 2) { const W = schW(u, v); y = Math.max(y, schGround0(W.x, W.z)); }
+  y += 0.15; SCH.floor = { hw, v0, v1, y, ...extra }; F.y0 = y; return F;
+}
+function schSlab(F, hw, v0, v1, color) { const S = SCH.floor, m = new THREE.Mesh(new THREE.BoxGeometry(hw * 2, 0.6, v1 - v0), MAT(color, { roughness: 0.9 })); m.position.set(0, S.y - 0.3, -(v0 + v1) / 2); F.loc.add(m); return m; }
+function schCourt() {
+  const hw = 9, v0 = -8, v1 = 24, hgt = 9, F = schFlat(hw, v0, v1, { roof: true }), S = SCH.floor; S.top = S.y + hgt;
+  schSlab(F, hw, v0, v1, '#2d6a58');
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(hw * 2 + 3, 0.35, v1 - v0 + 3), MAT('#c9ced2', { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide })); roof.position.set(0, S.top + 0.2, -(v0 + v1) / 2); F.loc.add(roof); S.roofObj = roof;
+  for (const u of [-hw, hw]) for (const v of [v0, (v0 + v1) / 2, v1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, hgt, 10), MAT('#9aa3a8')); c.position.set(u, S.y + hgt / 2, -v); F.loc.add(c); }
+  const fy = S.y; for (const l of [[[-7.5, -6], [7.5, -6], [7.5, 22], [-7.5, 22], [-7.5, -6]], [[-7.5, 8], [7.5, 8]]]) schLine(l, '#ffffff', 0.1, fy); schRibbon(schArc(0, 8, 1.8, 0, Math.PI * 2, 36), '#ffffff', 0.1, fy);
+  schPadH(); schSetPilot(0, -6.5); return F;
+}
+function schFieldTick(dt) {
+  const S = SCH.floor, v = APP.veh, F = SCH.field; if (!F || !v) return;
+  if (S?.roofObj) S.roofObj.visible = camera.position.y < S.top + 0.1;
+  if (S?.roof && schUnderRoof(v.pos) && v.pos.y > S.top - 0.45) { v.pos.y = S.top - 0.45; if (v.vel.y > 0) v.vel.y = -0.3 * v.vel.y; }      // the roof
+  if (S?.cage && !v.landed) {                                                                                                          // the arena's net
+    const p = schLoc(v.pos), m = 0.35; let u = p.u, vv = p.v, hit = false;
+    if (Math.abs(u) > S.hw - m) { u = Math.sign(u) * (S.hw - m); hit = true; } if (vv < S.v0 + m) { vv = S.v0 + m; hit = true; } else if (vv > S.v1 - m) { vv = S.v1 - m; hit = true; }
+    if (hit) { const W = schW(u, vv); v.pos.x = W.x; v.pos.z = W.z; v.vel.x *= -0.3; v.vel.z *= -0.3; }
+    if (v.pos.y > S.top - m) { v.pos.y = S.top - m; if (v.vel.y > 0) v.vel.y *= -0.3; }
+  }
+  for (const it of F.items) it.tick?.(dt);
+}
+
+/* ======================= lessons ======================= */
+const SCH_L = [];
+const SCH_GROUPS = ['basic', 'caa', 'fpv', 'race', 'fault', 'soccer', 'wing', 'rescue'];
+const schDef = (id, group, o) => SCH_L.push({ id, group, ...o });
+const schDed = (L, k, n, cap = 12) => { const key = L.i + k, c = L.caps[key] || 0, add = Math.min(n, cap - c); if (add <= 0) return; L.caps[key] = c + add; L.score = Math.max(0, L.score - add); L.notes[k] = (L.notes[k] || 0) + add; };
+/* the usual steps: take off into a height band, hold a point (and a heading), follow a line, land in a circle */
+const S_TO = (lo = 1, hi = 2) => ({ k: 'takeoff', h: [lo, hi], msg: 'sch.s.takeoff', v: { a: lo, b: hi } });
+const S_HOLD = (u, v, s, o = {}) => ({ k: 'hold', at: [u, v], r: 1, h: [1, 2], s, msg: o.yaw != null ? 'sch.s.face' : 'sch.s.hold', ...o });
+const S_TRACK = (pts, o = {}) => ({ k: 'track', pts: schDense(pts, 0.5), tol: 2, h: [1, 2], msg: 'sch.s.track', ...o });
+const S_LAND = (r = 1) => ({ k: 'land', at: [0, 0], r, msg: 'sch.s.land' });
+const SCH_FACE = { 0: 'tail', 90: 'left', 180: 'nose', 270: 'right' };          // which side of the aircraft the pilot then sees
+
+function schStepTick(L, s, dt) {
+  const v = APP.veh, p = schLoc(v.pos), low = (s.h?.[1] ?? 99) < 10, hh = low ? v.agl : p.h, inBand = !s.h || (hh >= s.h[0] && hh <= s.h[1]);
+  L.info = '';
+  if (s.k === 'takeoff') { const ok = !v.landed && inBand && Math.abs(v.vel.y) < 0.8; L.hold = ok ? L.hold + dt : 0; L.prog = clamp(L.hold / 1.2, 0, 1); return L.hold >= 1.2; }
+  if (s.k === 'hold') {
+    const d = Math.hypot(p.u - s.at[0], p.v - s.at[1]), yawE = s.yaw != null ? Math.abs(schWrap((schRel(v) - s.yaw) * rad)) * deg : 0, ok = d <= s.r && inBand && yawE <= (s.yawTol ?? 20) && !v.landed;
+    if (ok) L.hold += dt; else { if (L.hold > 1.2) { schDed(L, 'hold', 2); if (d > s.r && s.strict && SCH.exam) L.viol = 'sch.v.drift'; } L.hold = 0; }
+    L.prog = clamp(L.hold / s.s, 0, 1); L.info = t('sch.i.hold', { d: d.toFixed(1), h: hh.toFixed(1) }) + (s.yaw != null ? ' · ' + Math.round(yawE) + '°' : ''); L.dev = d; return L.hold >= s.s;
+  }
+  if (s.k === 'goto') { const d = Math.hypot(p.u - s.at[0], p.v - s.at[1]); L.prog = 0; L.info = fmtDist(d); return d <= s.r && inBand; }
+  if (s.k === 'track') {
+    const P = s.pts, n = P.length; let k = L.k || 0;
+    while (k < n - 1 && Math.hypot(p.u - P[k + 1][0], p.v - P[k + 1][1]) < Math.max(1.2, s.tol)) k++;                       // how far along the line
+    let dev = 1e9; for (let i = Math.max(0, k - 4); i <= Math.min(n - 1, k + 6); i++) dev = Math.min(dev, Math.hypot(p.u - P[i][0], p.v - P[i][1]));
+    L.k = k; L.dev = dev; L.maxDev = Math.max(L.maxDev, dev); L.sumDev += dev * dt; L.tDev += dt; L.prog = k / (n - 1);
+    if (dev > s.tol) { schDed(L, 'track', dt * (dev > s.tol * 2 ? 3 : 1), 15); if (SCH.exam && s.strict) L.viol = 'sch.v.dev'; }
+    if (!inBand) schDed(L, 'alt', dt, 10);
+    if (s.yaw != null && Math.abs(schWrap((schRel(v) - s.yaw) * rad)) * deg > (s.yawTol ?? 25)) schDed(L, 'nose', dt, 8);
+    if (s.nose && k < n - 1 && Math.hypot(v.vel.x, v.vel.z) > 0.8) { const a = P[k], b = P[Math.min(n - 1, k + 2)], F = SCH.field, wx = F.rx * (b[0] - a[0]) + F.fx * (b[1] - a[1]), wz = F.rz * (b[0] - a[0]) + F.fz * (b[1] - a[1]); if (Math.abs(schWrap(Math.atan2(-wx, -wz) - v.heading)) > 50 * rad) schDed(L, 'nose', dt * 0.7, 8); }
+    L.info = t('sch.i.dev', { d: dev.toFixed(1), tol: s.tol, h: hh.toFixed(1) }); return k >= n - 1;
+  }
+  if (s.k === 'land') {
+    const d = Math.hypot(p.u - s.at[0], p.v - s.at[1]); L.info = fmtDist(d); L.prog = 0;
+    if (v.landed || v.onGround && Math.hypot(v.vel.x, v.vel.z) < 0.5) { if (d > s.r) { schDed(L, 'land', 20, 20); if (SCH.exam) L.viol = 'sch.v.land'; } L.landD = d; return true; }
+    return false;
+  }
+  if (s.k === 'fn') return s.fn(L, dt, p, v, hh);
+  return true;
+}
+function schLessonStart(id) {
+  const def = SCH_L.find(d => d.id === id); if (!def) return;
+  schLessonEnd(true); schFaultsOff(); schUiClose?.();
+  const go = () => {
+    const v = APP.veh; if (!v) return;
+    const L = SCH.lesson = { def, veh: v, t: 0, i: 0, score: 100, notes: {}, caps: {}, path: [], hold: 0, k: 0, maxDev: 0, sumDev: 0, tDev: 0, prog: 0, info: '', msg: '', pT: 0, viol: null, time0: SET.timeMode, mode0: v.mode, S: {} };
+    def.field ? def.field(L) : (schFieldNew(), schPadH()); L.steps = def.steps(L, SCH.field);
+    if (SCH.exam && def.atti && v.kind === 'drone' && !v.sub) { v.mode = 'A'; updateDock(); }           // test conditions: attitude mode
+    if (def.cam && APP.cam !== def.cam) { APP.cam = def.cam; camSmooth.init = false; applyFov(); }
+    APP.started = true; APP.paused = false; APP.autoTakeoff = false; $('#startOverlay').hidden = true; updateDock(); schHudShow?.(L);
+  };
+  // the right aircraft, on the ground at the pad
+  const want = def.type || (APP.kind === 'drone' ? SCH.type : 'cam'), have = APP.kind === 'plane' ? (APP.veh?.sub === 'rc' ? 'rc' : 'plane') : APP.kind === 'drone' ? (APP.veh?.sub === 'fpv' ? 'fpv' : 'cam') : '';
+  const ok = def.type ? have === def.type : APP.kind === 'drone';
+  if (!ok) return schSetType(want).then(go);
+  if (!APP.veh.landed && !def.air) return spawn(APP.kind).then(go);
+  go();
+}
+function schLessonTick(dt) {
+  const L = SCH.lesson, v = APP.veh; if (!L || L.done) return;
+  if (v !== L.veh) { const id = L.def.id; schLessonEnd(true); return schLessonStart(id); }                          // reset (R): the lesson begins again
+  L.t += dt; L.pT += dt; if (L.pT > 0.25) { L.pT = 0; const p = schLoc(v.pos); if (L.path.length < 4000) L.path.push([p.u, p.v]); }
+  if (v.crashed) return schLessonFinish(L, 'sch.v.crash');
+  const s = L.steps[L.i]; if (!s) return schLessonFinish(L);
+  if (s.msg) L.msg = t(s.msg, s.v || (s.yaw != null ? { o: t('sch.o.' + SCH_FACE[s.yaw]), s: s.s } : { s: s.s, a: s.h?.[0], b: s.h?.[1], tol: s.tol }));
+  if (schStepTick(L, s, dt)) { L.i++; L.hold = 0; L.k = 0; L.prog = 0; s.done?.(L); if (L.i >= L.steps.length) schLessonFinish(L); }
+  if (L.fail) schLessonFinish(L, L.fail);
+}
+function schLessonFinish(L, fail) {
+  if (L.done) return; L.done = true; L.fail = fail || null; const d = L.def;
+  if (d.result && !fail) d.result(L); fail = L.fail; schFaultsOff();
+  const exam = SCH.exam && !!d.atti; L.pass = !fail && (exam ? !L.viol && L.score >= 70 : L.score >= 70); if (fail) L.score = 0;
+  L.score = Math.round(L.score); L.mean = L.tDev > 0 ? L.sumDev / L.tDev : 0;
+  if (!fail) { const key = d.id + (exam ? '|x' : ''), b = SCH.best[key]; if (d.timed) { if (L.pass && (!b || L.time < b)) { SCH.best[key] = +L.time.toFixed(2); L.isBest = true; } } else if (!b || L.score > b) { SCH.best[key] = L.score; L.isBest = true; } schSave(); }
+  schHudEnd?.(L);
+}
+function schLessonEnd(quiet) {
+  const L = SCH.lesson; if (!L) return; SCH.lesson = null; L.def.end?.(L);
+  if (L.time0 !== SET.timeMode) { setTimePreset(L.time0); syncSettings(); }
+  if (L.veh === APP.veh && L.veh.kind === 'drone' && !L.veh.sub && L.mode0 in DRONE_MODES) { L.veh.mode = L.mode0; updateDock(); }
+  schFaultsOff(); schFieldClear(); schHudHide?.(); if (!quiet) toast(t('sch.ended'), 2000);
+}
+/* F (photo) and G (drop) belong to the lesson while one runs */
+function schAct(kind) { const L = SCH.lesson; return !!(L && !L.done && L.def.act && L.def.act(L, kind)); }
+
+/* ---------- basics, and the licence practice in the CAA's order ---------- */
+schDef('hover', 'basic', { atti: true, steps: () => [S_TO(), S_HOLD(0, 0, 10, { strict: true }), S_LAND()] });
+schDef('ladder', 'basic', { steps: () => [S_TO(), S_HOLD(0, 0, 4, { r: 2.5 }), S_HOLD(0, 0, 4, { r: 2.5, h: [4, 6], msg: 'sch.s.band', v: { a: 4, b: 6, s: 4 } }), S_HOLD(0, 0, 4, { r: 2.5, h: [8, 11], msg: 'sch.s.band', v: { a: 8, b: 11, s: 4 } }), S_HOLD(0, 0, 4, { r: 2.5, msg: 'sch.s.band', v: { a: 1, b: 2, s: 4 } }), S_LAND(2)] });
+schDef('four', 'caa', { atti: true, cam: 'los', steps: () => [S_TO(), ...[0, 90, 180, 270, 0].map(y => S_HOLD(0, 0, 5, { yaw: y, strict: true })), S_LAND()] });
+schDef('rect', 'caa', { atti: true, cam: 'los',
+  field() { schFieldNew(); schPadH(); const c = [[-6, 3], [-6, 8], [6, 8], [6, 3]]; schLine([...c, c[0]]); c.forEach(p => schCone(p[0], p[1])); },
+  steps() { const c = [[-6, 3], [-6, 8], [6, 8], [6, 3]], H = [0, 0], st = [S_TO()], leg = (a, b) => S_TRACK([a, b], { tol: 1, strict: true, v: { tol: 1 } });
+    let p = H; for (const q of c) { st.push(leg(p, q), S_HOLD(q[0], q[1], 5)); p = q; } st.push(leg(p, H), S_HOLD(0, 0, 3));
+    p = H; for (const q of [...c].reverse()) { st.push(leg(p, q), S_HOLD(q[0], q[1], 5)); p = q; } st.push(leg(p, H), S_LAND()); return st; } });
+const SCH_8 = () => [[[0, 0], [0, 6]], schArc(-5, 6, 5, Math.PI / 2, Math.PI / 2 - 2 * Math.PI, 72), schArc(5, 6, 5, -Math.PI / 2, 1.5 * Math.PI, 72), [[0, 6], [0, 0]]];
+schDef('eight', 'caa', { atti: true, cam: 'los',
+  field() { schFieldNew(); schPadH(); const e = SCH_8(); schRibbon(e[1]); schRibbon(e[2]); for (const p of [[0, 6], [-5, 11], [-10, 6], [-5, 1], [5, 11], [10, 6], [5, 1]]) schCone(p[0], p[1]); },
+  steps() { const e = SCH_8(), o = { tol: 2, strict: true, nose: true, v: { tol: 2 } }; return [S_TO(), S_TRACK(e[0], { ...o, nose: false }), S_TRACK(e[1], { ...o, msg: 'sch.s.circleL' }), S_TRACK(e[2], { ...o, msg: 'sch.s.circleR' }), S_TRACK(e[3], { ...o, nose: false }), S_LAND()]; } });
+schDef('side', 'caa', { atti: true, cam: 'los',
+  field() { schFieldNew(); schPadH(); schLine([[-6, 0], [6, 0]]); schCone(-6, 0); schCone(6, 0); },
+  steps() { const o = { tol: 2, strict: true, yaw: 270, yawTol: 25, v: { tol: 2 } }; return [S_TO(), S_HOLD(0, 0, 3, { yaw: 270 }), S_TRACK([[0, 0], [-6, 0]], { ...o, msg: 'sch.s.fwd6' }), S_TRACK([[-6, 0], [6, 0]], { ...o, msg: 'sch.s.back12' }), S_TRACK([[6, 0], [0, 0]], { ...o, msg: 'sch.s.fwd6' }), S_HOLD(0, 0, 3, { yaw: 270 }), S_LAND()]; } });
+const SCH_5 = [[0, 0], [40, 0], [40, 20], [-40, 20], [-40, 0], [0, 0]];
+schDef('five', 'caa', { atti: true,
+  field() { schFieldNew(); schPadH(); schLine(SCH_5, SCH_C.line, 0.3); SCH_5.slice(1, 5).forEach(p => schCone(p[0], p[1], SCH_C.cone, 1.2)); schSetPilot(0, -8); },
+  steps: () => [{ k: 'goto', at: [0, 0], r: 4, h: [18, 22], msg: 'sch.s.climb', v: { a: 20 } }, S_TRACK(SCH_5, { tol: 5, h: [17, 23], nose: true, msg: 'sch.s.five', v: { a: 20 } }), { k: 'goto', at: [0, 0], r: 2.5, h: [0.5, 4], msg: 'sch.s.descend' }, S_LAND(1.5)] });
+schDef('home', 'caa', { atti: true, air: true, timed: false,
+  field(L) { schFieldNew(); schPadH(); schPut(30, 60, 25, 150); },
+  steps: () => [{ k: 'goto', at: [0, 0], r: 3, msg: 'sch.s.home' }, S_LAND()],
+  result(L) { if (L.t > 70) schDed(L, 'time', (L.t - 70) / 3, 25); } });
+
+/* ---------- gate tracks: laps against the clock, your best run flies along as a ghost ---------- */
+const SCH_TRACKS = {
+  oval: { laps: 3, pts: Array.from({ length: 6 }, (_, i) => { const a = i / 6 * 2 * Math.PI; return [14 * (Math.cos(a) - 1), 30 + 22 * Math.sin(a), 3]; }) },
+  fig8: { laps: 3, pts: Array.from({ length: 8 }, (_, i) => { const a = (i + 0.5) / 8 * 2 * Math.PI; return [22 * Math.sin(a), 32 + 11 * Math.sin(2 * a), 3 + 3 * (i % 2)]; }) },
+  dive: { laps: 2, pts: [[0, 12, 2.5], [6, 24, 2.5], [-6, 36, 2.5], [6, 48, 2.5], [0, 62, 11], [-12, 50, 11], [-12, 30, 2.5], [-8, 14, 2.5]] },
+};
+function schRaceTick(L, dt, p, v) {
+  const S = L.S, T = S.track, G = SCH.field.gates, n = G.length, pos = v.pos;
+  if (S.cd > 0) { S.cd -= dt; L.msg = t('sch.race.ready', { n: Math.ceil(S.cd) }); L.info = ''; S.prev = pos.clone(); if (S.cd <= 0) { S.t0 = L.t; S.lapT = L.t; } return false; }
+  const tm = L.t - S.t0, g = G[S.g % n], r = schGatePass(g, S.prev, pos);
+  if (r === 1) { S.g++; if (S.g % n === 0) { const lt = L.t - S.lapT; S.lapT = L.t; S.laps.push(lt); toast(t('sch.race.lap', { n: S.laps.length, t: lt.toFixed(2) }), 2500); } }
+  else if (r === -1 && L.t - (S.missT || -9) > 2) { S.missT = L.t; S.miss++; toast(t('sch.race.miss'), 2000); }
+  S.prev.copy(pos);
+  G.forEach((x, i) => x.obj.material.color.set(i === S.g % n ? SCH_C.next : i === (S.g + 1) % n ? SCH_C.ok : SCH_C.off));
+  S.rT += dt; if (S.rT > 1 / 15 && S.rec.length < 20000) { S.rT = 0; S.rec.push(tm, p.u, p.v, p.h, v.heading - SCH.field.h, v.pitch || 0, v.roll || 0); }
+  const gh = S.ghost; if (gh) { const a = gh.d, N = a.length / 7; let i = Math.min(N - 1, Math.floor(tm * 15)); gh.obj.visible = i < N - 1; const W = schW(a[i * 7 + 1], a[i * 7 + 2]); gh.obj.position.set(W.x, SCH.field.y0 + a[i * 7 + 3], W.z); gh.obj.quaternion.setFromEuler(_se1.set(a[i * 7 + 5], SCH.field.h + a[i * 7 + 4], a[i * 7 + 6], 'YXZ')); }
+  L.msg = t('sch.race.go', { g: S.g % n + 1, n, lap: Math.min(T.laps, Math.floor(S.g / n) + 1), laps: T.laps }); L.info = tm.toFixed(1) + ' s'; L.prog = S.g / (n * T.laps);
+  if (S.g >= n * T.laps) { L.time = tm; return true; }
+  return false;
+}
+for (const id of Object.keys(SCH_TRACKS)) schDef('race.' + id, 'race', { timed: true, track: id,
+  field(L) {
+    const T = SCH_TRACKS[id], F = schFieldNew(); schPadH(); schGateRing(T.pts, 2.2); schSetPilot(6, -6);
+    const key = id + '|' + (APP.veh.sub || 'cam'), gd = SCH.ghost?.[key]; let ghost = null;
+    if (gd) { const o = droneModel(); o.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.35; m.material.depthWrite = false; } }); if (APP.veh.sub === 'fpv') o.scale.setScalar(0.6); F.g.add(o); ghost = { d: gd, obj: o }; }
+    L.S = { track: T, key, cd: 3, g: 0, laps: [], miss: 0, rec: [], rT: 0, prev: APP.veh.pos.clone(), ghost };
+  },
+  steps: () => [{ k: 'fn', fn: schRaceTick }],
+  result(L) {
+    const S = L.S; if (L.time == null) return; L.score = 100; const b = SCH.laps[S.key] ||= { top: [] }; b.top.push(+L.time.toFixed(2)); b.top.sort((x, y) => x - y); b.top = b.top.slice(0, 5);
+    const bl = Math.min(...S.laps); if (!(b.lap <= bl)) b.lap = +bl.toFixed(2); L.top = b.top; L.bestLap = bl;
+    if (b.top[0] === +L.time.toFixed(2)) (SCH.ghost ||= {})[S.key] = S.rec;                                   // this run is the one to beat (kept until the page closes)
+  } });
+
+/* ---------- faults to practise one at a time ---------- */
+const schFaultLesson = (id, f, o) => schDef('fault.' + id, 'fault', { type: 'cam', air: true, fault: f,
+  field(L) { schFieldNew(); schPadH(); schRibbon(schArc(0, 0, o.r || 4, 0, Math.PI * 2, 48), SCH_C.line, 0.1); schPut(o.at?.[0] || 0, o.at?.[1] || 0, o.h || 12, 0); L.S = { on: false }; },
+  steps: () => [{ k: 'fn', msg: 'sch.s.steady', fn(L, dt) { L.hold += dt; L.prog = L.hold / 4; L.msg = t('sch.s.steady'); if (L.hold >= 4) { schFault(f, true); return true; } return false; } }, ...o.steps],
+  end() { schFaultsOff(); }, result: o.result });
+schFaultLesson('gps', 'gps', { r: 4, h: 12, steps: [S_HOLD(0, 0, 20, { r: 4, h: [8, 16], msg: 'sch.s.fgps', v: { s: 20 } }), S_LAND(2)] });
+schFaultLesson('wind', 'wind', { r: 4, h: 15, steps: [S_HOLD(0, 0, 20, { r: 4, h: [11, 19], msg: 'sch.s.fwind', v: { s: 20 } }), S_LAND(2)] });
+schFaultLesson('batt', 'batt', { at: [40, 80], h: 30, steps: [{ k: 'goto', at: [0, 0], r: 4, msg: 'sch.s.fbatt' }, S_LAND(2)], result(L) { if (APP.veh.battery <= 0) L.fail = 'sch.v.batt'; } });
+schFaultLesson('motor', 'motor', { h: 25, steps: [{ k: 'land', at: [0, 0], r: 12, msg: 'sch.s.fmotor' }] });
+schFaultLesson('compass', 'compass', { r: 5, h: 12, steps: [S_HOLD(0, 0, 15, { r: 5, h: [8, 16], msg: 'sch.s.fcompass', v: { s: 15 } }), S_LAND(2.5)] });
+schFaultLesson('link', 'link', { at: [30, 70], h: 20, steps: [{ k: 'fn', fn(L, dt, p, v) { L.msg = t(SCH.fault.link > 0 ? 'sch.s.flink1' : 'sch.s.flink2'); L.info = fmtDist(Math.hypot(p.u, p.v)); return SCH.fault.link <= 0; } }, { k: 'fn', fn(L, dt, p, v) { L.msg = t('sch.s.flink2'); if (SCH.rth && (Math.abs(APP.lastIn?.fwd) > 0.5 || Math.abs(APP.lastIn?.right) > 0.5)) L.S.took = true; return Math.hypot(p.u, p.v) < 4; } }, S_LAND(2)] });
+
+/* ---------- drone soccer practice: three minutes, through the far ring, back over the half-way line after every goal ---------- */
+schDef('soccer', 'soccer', { timed: false,
+  field(L) {
+    const hw = 4, v0 = -2, v1 = 16, top = 5.5, F = schFlat(hw, v0, v1, { cage: true }), S = SCH.floor; S.top = S.y + top; schSlab(F, hw, v0, v1, '#27445c');
+    const fy = S.y; schLine([[-hw, v0], [hw, v0], [hw, v1], [-hw, v1], [-hw, v0]], '#ffffff', 0.1, fy); schLine([[-hw, 7], [hw, 7]], '#ffffff', 0.1, fy);
+    for (const u of [-hw, hw]) for (const v of [v0, v1]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, top, 6), MAT('#d7dde2')); c.position.set(u, S.y + top / 2, -v); F.loc.add(c); }
+    for (const [a, b] of [[[-hw, v0], [hw, v0]], [[hw, v0], [hw, v1]], [[hw, v1], [-hw, v1]], [[-hw, v1], [-hw, v0]]]) { const len = Math.hypot(b[0] - a[0], b[1] - a[1]), m = new THREE.Mesh(new THREE.BoxGeometry(len, 0.06, 0.06), MAT('#d7dde2')); m.position.set((a[0] + b[0]) / 2, S.top, -(a[1] + b[1]) / 2); m.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0]); F.loc.add(m); }
+    const own = schGate(0, v0 + 1.2, 3, 0, -1, 0.8, SCH_C.red), goal = schGate(0, v1 - 1.2, 3, 0, 1, 0.8, SCH_C.blue);
+    const keepers = [0, 1].map(i => { const o = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshBasicMaterial({ color: SCH_C.blue, wireframe: true })); F.g.add(o); return { o, u: i ? 1.5 : -1.5, v: v1 - 3 - i * 2.5, y: 3 }; });
+    const cage = new THREE.Mesh(new THREE.SphereGeometry(APP.veh.sub === 'fpv' ? 0.3 : 0.5, 12, 8), new THREE.MeshBasicMaterial({ color: SCH_C.red, wireframe: true, transparent: true, opacity: 0.5 })); F.g.add(cage);
+    L.S = { goal, own, keepers, cage, goals: 0, back: true, left: 180, prev: APP.veh.pos.clone(), mid: 7, lvl: 2.2 };
+  },
+  steps: () => [{ k: 'fn', fn(L, dt, p, v) {
+    const S = L.S, F = SCH.field, y0 = SCH.floor.y; S.left -= dt; S.cage.position.copy(v.pos); S.cage.visible = APP.cam !== 'fpv';
+    if (p.v < S.mid && !S.back) { S.back = true; toast(t('sch.soc.ready'), 1500); }
+    if (S.back && schGatePass(S.goal, S.prev, v.pos) === 1) { S.goals++; S.back = false; toast(t('sch.soc.goal', { n: S.goals }), 2500); }
+    S.prev.copy(v.pos);
+    for (const k of S.keepers) {         // the defenders drift between the striker and the ring, a little slower than a careful pilot
+      const tu = clamp(p.u * 0.7, -2.6, 2.6), ty = clamp(lerp(3, p.h, 0.7), 1, 4.6), sp = S.lvl * dt; k.u += clamp(tu - k.u, -sp, sp); k.y += clamp(ty - k.y, -sp, sp);
+      const W = schW(k.u, k.v); k.o.position.set(W.x, y0 + k.y, W.z); const dx = v.pos.x - W.x, dy = v.pos.y - (y0 + k.y), dz = v.pos.z - W.z, d = Math.hypot(dx, dy, dz);
+      if (d < 0.85 && d > 1e-3) { v.vel.x += dx / d * 5; v.vel.y += dy / d * 2; v.vel.z += dz / d * 5; v.pos.x += dx / d * (0.85 - d); v.pos.z += dz / d * (0.85 - d); }
+    }
+    S.goal.obj.material.color.set(S.back ? SCH_C.next : SCH_C.off);
+    L.msg = t(S.back ? 'sch.soc.attack' : 'sch.soc.back'); L.info = t('sch.soc.hud', { n: S.goals, t: Math.max(0, Math.ceil(S.left)) }); L.prog = 1 - S.left / 180;
+    return S.left <= 0;
+  } }],
+  result(L) { L.goals = L.S.goals; L.score = Math.min(100, 40 + L.S.goals * 10); } });
+
+/* ---------- fixed wing (radio-control trainer): a left-hand circuit and a landing; the stall and its recovery ---------- */
+const SCH_CIRCUIT = [[0, 130, 30], [-70, 130, 38], [-70, -60, 38], [0, -95, 20]];
+schDef('wing.circuit', 'wing', { type: 'rc',
+  field(L) { const F = schFlat(5, -12, 76, {}), fy = SCH.floor.y; schSlab(F, 5, -12, 76, '#4b5157'); schLine([[-4, -10], [4, -10], [4, 70], [-4, 70], [-4, -10]], '#ffffff', 0.25, fy); schLine([[0, -6], [0, 66]], '#ffffff', 0.12, fy); schGateRing(SCH_CIRCUIT, 8); schSetPilot(9, 0); L.S = { g: 0, prev: APP.veh.pos.clone(), miss: 0 }; },
+  steps: () => [{ k: 'fn', fn(L, dt, p, v) { L.msg = t('sch.s.wingTo'); L.info = Math.round(v.airspeed * 3.6) + ' km/h'; return v.agl > 6 && !v.onGround; } },
+    { k: 'fn', fn(L, dt, p, v) { const S = L.S, G = SCH.field.gates, r = schGatePass(G[S.g], S.prev, v.pos); S.prev.copy(v.pos); if (r === 1) S.g++; else if (r === -1) { S.g++; S.miss++; schDed(L, 'gate', 10, 40); toast(t('sch.race.miss'), 2000); }
+      G.forEach((x, i) => x.obj.material.color.set(i === S.g ? SCH_C.next : i < S.g ? SCH_C.ok : SCH_C.off)); L.msg = t('sch.s.wingGate', { g: Math.min(S.g + 1, G.length), n: G.length }); L.prog = S.g / G.length; L.info = Math.round(v.agl) + ' m'; return S.g >= G.length; } },
+    { k: 'fn', fn(L, dt, p, v) { L.msg = t('sch.s.wingLand'); L.info = Math.round(v.airspeed * 3.6) + ' km/h · ' + v.agl.toFixed(1) + ' m'; if (v.onGround && Math.hypot(v.vel.x, v.vel.z) < 1.5) { const vs = v.touch?.vs ?? 0; L.vs = vs; if (Math.abs(p.u) > 4 || p.v < -10 || p.v > 70) schDed(L, 'land', 25, 25); else schDed(L, 'land', Math.abs(p.u) * 3, 12); if (vs > 2) schDed(L, 'hard', (vs - 2) * 15, 20); return true; } return false; } }] });
+schDef('wing.stall', 'wing', { type: 'rc', air: true,
+  field(L) { schFieldNew(); schPut(0, 40, 90, 0); const v = APP.veh; v.vel.copy(fwdOf(v.heading)).multiplyScalar(14); v.throttle = 0.5; v.onGround = false; L.S = { ph: 0 }; },
+  steps: () => [{ k: 'fn', fn(L, dt, p, v) { const S = L.S; L.info = Math.round(v.airspeed * 3.6) + ' km/h · ' + Math.round(p.h) + ' m';
+    if (S.ph === 0) { L.msg = t('sch.s.stall1'); if (v.warn === 'warn.stall' && v.throttle < 0.25) { S.ph = 1; S.h0 = p.h; S.min = p.h; } }
+    else { L.msg = t('sch.s.stall2'); S.min = Math.min(S.min, p.h); if (v.warn !== 'warn.stall' && v.airspeed > 11 && v.vel.y > -0.5 && Math.abs(v.roll) < 0.35) { L.hold += dt; if (L.hold > 1.5) { L.loss = S.h0 - S.min; return true; } } else L.hold = 0; }
+    return false; } }],
+  result(L) { if (L.loss != null) L.score = L.loss <= 15 ? 100 : L.loss <= 25 ? 85 : L.loss <= 40 ? 70 : 50; } });
+
+/* ---------- rescue drills (Crew Lab): search, supply drop, night, wind, find and report ---------- */
+function schSeen(L, list, v, rng) { let best = null, bd = rng; for (const q of list) { if (q.found) continue; const d = Math.hypot(v.pos.x - q.x, v.pos.z - q.z); if (d < bd) { bd = d; best = q; } } return best; }
+schDef('res.search', 'rescue', { type: 'cam',
+  field(L) {     // an expanding square from the pad: legs of 40, 40, 80, 80, 120, 120 m at 30 m
+    schFieldNew(); schPadH(); const d = 40, wp = [[0, 0]]; let u = 0, v = 0; const dir = [[0, 1], [1, 0], [0, -1], [-1, 0]]; for (let i = 0; i < 6; i++) { const k = Math.floor(i / 2) + 1, q = dir[i % 4]; u += q[0] * d * k; v += q[1] * d * k; wp.push([u, v]); }
+    schLine(wp, SCH_C.next, 0.6); wp.slice(1).forEach(p => schCone(p[0], p[1], SCH_C.cone, 1.5));
+    const ppl = []; for (let i = 0; i < 3; i++) { const s = 1 + Math.floor(Math.random() * 5), a = wp[s], b = wp[s + 1], k = 0.2 + Math.random() * 0.6, off = (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 10), du = b[0] - a[0], dv = b[1] - a[1], l = Math.hypot(du, dv); ppl.push(schPerson(a[0] + du * k - dv / l * off, a[1] + dv * k + du / l * off)); }
+    L.S = { wp, ppl, found: 0 };
+  },
+  steps: (L) => [{ k: 'goto', at: [0, 0], r: 5, h: [25, 35], msg: 'sch.s.climb', v: { a: 30 } }, S_TRACK(L.S.wp, { tol: 8, h: [22, 38], nose: true, msg: 'sch.s.search' })],
+  act(L, kind) { if (kind !== 'photo') return false; const q = schSeen(L, L.S.ppl, APP.veh, 28); if (q) { q.found = true; L.S.found++; q.obj.children[2].material.color.set(SCH_C.ok); toast(t('sch.res.found', { n: L.S.found, total: 3 }), 2500); } else toast(t('sch.res.none'), 1800); return true; },
+  result(L) { L.found = L.S.found; L.score = Math.max(0, L.score - (3 - L.S.found) * 20); } });
+schDef('res.drop', 'rescue', { type: 'cam',
+  field(L) { const F = schFieldNew(); schPadH(); const tg = [0, 1, 2].map(i => schTarget(...schSpot(45 + i * 30, 70 + i * 30))); L.S = { tg, i: 0, drops: [], res: [] }; },
+  steps: () => [{ k: 'fn', fn(L, dt, p, v) {
+    const S = L.S, T = S.tg[S.i]; if (!T) return S.drops.every(d => d.landed);
+    L.msg = t('sch.s.drop', { n: S.i + 1, total: S.tg.length }); L.info = fmtDist(Math.hypot(v.pos.x - T.x, v.pos.z - T.z)) + ' · ' + Math.round(v.agl) + ' m'; L.prog = S.i / S.tg.length; return false; } }],
+  act(L, kind) {
+    if (kind !== 'drop') return false; const S = L.S, T = S.tg[S.i], v = APP.veh; if (!T) return true;
+    if (v.agl < 15) { toast(t('sch.res.low'), 2500); return true; }
+    const o = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.3, 0.35), MAT('#ff6a1f')); o.position.copy(v.pos); SCH.field.g.add(o);
+    const d = { o, vel: v.vel.clone(), landed: false, T, tick(dt) { if (d.landed) return; const w = ENV.wind(o.position); d.vel.y -= G0 * dt; d.vel.x += (w.x - d.vel.x) * 0.35 * dt; d.vel.z += (w.z - d.vel.z) * 0.35 * dt; d.vel.y = Math.max(d.vel.y, -14); o.position.addScaledVector(d.vel, dt); const g = ENV.groundAt(o.position.x, o.position.z); if (o.position.y <= g + 0.15) { o.position.y = g + 0.15; d.landed = true; const m = Math.hypot(o.position.x - T.x, o.position.z - T.z); S.res.push(m); toast(t('sch.res.dropAt', { d: m.toFixed(1) }), 3000); } } };
+    S.drops.push(d); SCH.field.items.push(d); S.i++; return true;
+  },
+  result(L) { const r = L.S.res; L.drops = r; L.score = Math.round(r.reduce((a, m) => a + (m <= 1 ? 100 : m <= 3 ? 85 : m <= 6 ? 60 : m <= 12 ? 30 : 0), 0) / L.S.tg.length); } });
+schDef('res.night', 'rescue', { type: 'cam',
+  field(L) { schFieldNew(); schPadH(); const [u, v] = schSpot(70, 90), W = schW(u, v), b = beaconMesh('#7fd4ff'); b.position.set(W.x, ENV.groundAt(W.x, W.z), W.z); b.scale.set(0.3, 0.25, 0.3); SCH.field.g.add(b); L.S = { at: [u, v] }; if (SET.timeMode !== 'nightMoon') { setTimePreset('nightMoon'); syncSettings(); } },
+  steps: (L) => [S_TO(1, 30), { k: 'hold', at: L.S.at, r: 5, h: [12, 28], s: 5, msg: 'sch.s.night1', v: { s: 5 } }, { k: 'goto', at: [0, 0], r: 3, msg: 'sch.s.home' }, S_LAND(1.5)] });
+schDef('res.wind', 'rescue', { type: 'cam', air: true,
+  field(L) { schFieldNew(); schPadH(); schRibbon(schArc(0, 0, 4, 0, Math.PI * 2, 48), SCH_C.line, 0.15); schPut(0, 0, 40, 0); schFault('wind', true); },
+  steps: () => [S_HOLD(0, 0, 30, { r: 4, h: [36, 44], msg: 'sch.s.windhold', v: { s: 30 } }), { k: 'goto', at: [0, 0], r: 3, h: [0.5, 5], msg: 'sch.s.descend' }, S_LAND(2)], end() { schFaultsOff(); } });
+schDef('res.locate', 'rescue', { type: 'cam',
+  field(L) { schFieldNew(); schPadH(); const [u, v] = schSpot(80, 150); L.S = { q: schPerson(u, v) }; },
+  steps: (L) => [S_TO(1, 40), { k: 'fn', fn(L, dt, p, v) { const q = L.S.q, d = Math.hypot(v.pos.x - q.x, v.pos.z - q.z), hh = v.pos.y - q.y, ok = d < 5 && hh > 8 && hh < 25; L.hold = ok ? L.hold + dt : 0; L.prog = L.hold / 3; L.msg = t('sch.s.locate'); L.info = d < 60 ? fmtDist(d) + ' · ' + Math.round(hh) + ' m' : ''; if (L.hold >= 3) { const [la, lo] = toLatLon(q.x, q.z); L.fix = la.toFixed(5) + ', ' + lo.toFixed(5); toast(t('sch.res.fix', { p: L.fix }), 6000); return true; } return false; } }, { k: 'goto', at: [0, 0], r: 3, msg: 'sch.s.home' }, S_LAND(2)],
+  result(L) { if (L.t > 150) schDed(L, 'time', (L.t - 150) / 4, 30); } });
+
+/* ======================= v7 · flight school, part 3: the school page, the lesson panel, calibration (2026-12-20) ======================= */
+const schEl = (id, cls) => { let el = $('#' + id); if (!el) { el = document.createElement('div'); el.id = id; if (cls) el.className = cls; el.hidden = true; $('#stage').appendChild(el); } return el; };
+const SCH_UI = { sheet: schEl('schSheet'), hud: schEl('schHud', 'glass'), cal: schEl('schCal', 'glass'), sticks: null, calT: 0, n: 0 };
+{ const c = document.createElement('canvas'); c.id = 'schSticks'; c.width = 250; c.height = 96; c.hidden = true; $('#stage').appendChild(c); SCH_UI.sticks = c; }
+const schSeg = (id, items, cur) => `<div class="seg" id="${id}">${items.map(([k, label]) => `<button data-k="${esc(k)}" aria-pressed="${String(k) === String(cur)}">${esc(label)}</button>`).join('')}</div>`;
+const schBest = d => { const b = SCH.best[d.id + (SCH.exam && d.atti ? '|x' : '')]; return b == null ? '' : d.timed ? b.toFixed(2) + ' s' : t('sch.best', { n: b }); };
+function schHave() { const v = APP.veh; return APP.kind === 'plane' ? (v?.sub === 'rc' ? 'rc' : 'plane') : APP.kind === 'drone' ? (v?.sub === 'fpv' ? 'fpv' : 'cam') : ''; }
+
+function schUiOpen() {
+  if (TOUR.on || APP.state !== 'sim') return; if (CREW.def && CREW.phase !== 'idle') { toast(t('sch.crewBusy'), 3500); return; }      // a Crew Lab mission is under way
+  closeOverlays(); const el = SCH_UI.sheet, crew = !!globalThis.AERO_CREW;
+  const groups = crew ? ['rescue', ...SCH_GROUPS.filter(g => g !== 'rescue')] : SCH_GROUPS, pads = schPads();
+  el.innerHTML = `<header><h3>${esc(t('sch.title'))}</h3><button class="btn sm" data-x="close" aria-label="${esc(t('btn.close'))}">×</button></header>
+    <p class="mut small">${esc(t('sch.intro'))}</p>
+    <div class="row"><button class="btn sm primary" data-x="lab">${esc(labZh('飛行實驗室'))} · Flight Lab <kbd>L</kbd></button><span class="mut small">${esc(labZh('控制理論、飛控晶片、感測融合、電池與航時：有出處的數值實驗，中英文字與口白'))} · Control, processors, estimation, batteries and endurance: sourced experiments, in Chinese and English, read aloud</span></div>
+    <h4>${esc(t('sch.h.type'))}</h4>${schSeg('schType', [['cam', t('sch.type.cam')], ['fpv', t('sch.type.fpv')], ['rc', t('sch.type.rc')]], schHave())}
+    <div id="schFpvBox"><div class="row"><span class="mut small">${esc(t('sch.h.fpvMode'))}</span>${schSeg('schFpvMode', FPV_MODES.map(m => [m, t('sch.mode.' + m)]), SCH.fpvMode)}</div>
+      <div class="row"><span class="mut small">${esc(t('sch.h.rates'))}</span>${schSeg('schRates', Object.keys(SCH_RATES).map(k => [k, t('sch.rates.' + k)]), SCH.rates)}</div>
+      <label><span>${esc(t('sch.h.tilt'))}</span><input id="schTilt" type="range" min="0" max="50" step="5" value="${SCH.tilt}"><b id="schTiltV">${SCH.tilt}°</b></label></div>
+    <h4>${esc(t('sch.h.radio'))}</h4><p class="small" id="schPadLine">${esc(SCH.rc ? t('sch.radio.cal', { id: SCH.rc.id.slice(0, 40) }) + (schPad() ? '' : ' · ' + t('sch.radio.off')) : pads.length ? t('sch.radio.found', { id: pads[0].id.slice(0, 40) }) : t('sch.radio.none'))}</p>
+    <div class="row"><button class="btn sm primary" data-x="cal">${esc(t('sch.radio.btn'))}</button>${SCH.rc ? `<button class="btn sm" data-x="calClear">${esc(t('sch.radio.clear'))}</button>` : ''}<label><input type="checkbox" id="schStk" ${SCH.sticks ? 'checked' : ''}>${esc(t('sch.radio.show'))} <kbd>J</kbd></label></div>
+    <div class="row"><span class="mut small">${esc(t('sch.h.stickMode'))}</span>${schSeg('schMode', [1, 2, 3, 4].map(m => [m, t('sch.stick.' + m)]), SCH.stickMode)}</div>
+    <label><span>${esc(t('sch.h.expo'))}</span><input id="schExpo" type="range" min="0" max="0.7" step="0.05" value="${SCH.expo}"><b id="schExpoV">${Math.round(SCH.expo * 100)}%</b></label>
+    <h4>${esc(t('sch.h.view'))}</h4><div class="row"><button class="btn sm" data-x="los">${esc(t('cam.los'))}</button><button class="btn sm" data-x="vr" aria-pressed="${SCH.vr}">${esc(t('sch.vr.split'))}</button><button class="btn sm" data-x="gyro" aria-pressed="${!!SCH.gyro}">${esc(t('sch.vr.gyro'))}</button></div><p class="mut small">${esc(t('sch.vr.note'))}</p>
+    <h4>${esc(t('sch.h.lessons'))}</h4><label><input type="checkbox" id="schExam" ${SCH.exam ? 'checked' : ''}>${esc(t('sch.exam'))}</label>
+    ${groups.map(g => `<h5>${esc(t('sch.g.' + g))}</h5>` + SCH_L.filter(d => d.group === g).map(d => `<div class="trow"><div><b>${esc(t('sch.l.' + d.id))}</b><span>${esc(t('sch.l.' + d.id + '.d'))}</span></div><div class="tbtns"><span class="mut small" data-b="${esc(d.id)}">${esc(schBest(d))}</span><button class="btn sm" data-l="${esc(d.id)}">${esc(t('sch.go'))}</button></div></div>`).join('')).join('')}
+    <p class="mut small">${esc(t('sch.caa.note'))}</p>
+    <h4>${esc(t('sch.h.faults'))}</h4><div class="seg" id="schFaults">${SCH_FAULTS.map(k => `<button data-k="${k}" aria-pressed="${!!SCH.fault[k]}">${esc(t('sch.f.' + k))}</button>`).join('')}</div>
+    <div class="row"><label><input type="checkbox" id="schExaminer" ${SCH.examiner ? 'checked' : ''}>${esc(t('sch.examiner'))}</label><button class="btn sm" data-x="rth">${esc(t('sch.rth.btn'))} <kbd>N</kbd></button></div>
+    <h4>${esc(t('sch.h.fields'))}</h4><div class="row"><button class="btn sm" data-x="court">${esc(t('sch.field.court'))}</button>${['unesco-438', 'unesco-1113'].filter(id => PLACE_BY_ID.get(id)).map(id => `<button class="btn sm" data-p="${id}">${esc(placeName(PLACE_BY_ID.get(id)))}</button>`).join('')}</div><p class="mut small">${esc(t('sch.field.note'))}</p>`;
+  el.hidden = false; schUiSync(); if (APP.started && !APP.paused) { APP.paused = true; APP.pausedBySheet = true; updateDock(); }
+}
+function schUiClose() { if (!SCH_UI.sheet.hidden) { SCH_UI.sheet.hidden = true; if (APP.pausedBySheet) { APP.pausedBySheet = false; if (APP.started) APP.paused = false; updateDock(); } } }
+function schUiSync() {
+  const el = SCH_UI.sheet; if (el.hidden) return; const fb = $('#schFpvBox', el); if (fb) fb.hidden = schHave() !== 'fpv';
+  $$('#schType button', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.k === schHave()));
+  $$('#schFaults button', el).forEach(b => b.setAttribute('aria-pressed', !!SCH.fault[b.dataset.k]));
+  $('[data-x=vr]', el)?.setAttribute('aria-pressed', SCH.vr); $('[data-x=gyro]', el)?.setAttribute('aria-pressed', !!SCH.gyro);
+}
+SCH_UI.sheet.addEventListener('click', async e => {
+  const el = SCH_UI.sheet, b = e.target.closest('button'); if (!b) return; AUDIO.start();
+  const seg = b.closest('.seg')?.id, k = b.dataset.k, x = b.dataset.x;
+  if (seg === 'schType') { schLessonEnd(true); schUiClose(); await schSetType(k); toast(t('sch.type.' + k), 2000); return; }
+  if (seg === 'schFpvMode') { SCH.fpvMode = k; if (APP.veh?.sub === 'fpv') APP.veh.mode = k; schSave(); updateDock(); }
+  else if (seg === 'schRates') { SCH.rates = k; schSave(); }
+  else if (seg === 'schMode') { SCH.stickMode = +k; schSave(); }
+  else if (seg === 'schFaults') { schFault(k, k === 'link' ? !(SCH.fault.link > 0) : !SCH.fault[k]); return; }
+  if (seg) { $$('button', b.closest('.seg')).forEach(q => q.setAttribute('aria-pressed', q === b)); return; }
+  if (b.dataset.l) return schLessonStart(b.dataset.l);
+  if (b.dataset.p) { const p = PLACE_BY_ID.get(b.dataset.p); schUiClose(); if (p) loadPlace(p, 'drone'); return; }
+  if (x === 'close') schUiClose();
+  else if (x === 'lab') { schUiClose(); labOpen(); }
+  else if (x === 'cal') { schUiClose(); schCalOpen(); }
+  else if (x === 'calClear') { SCH.rc = null; schSave(); schUiOpen(); }
+  else if (x === 'los') { schUiClose(); APP.cam = 'los'; camSmooth.init = false; toast(t('btn.camera') + ': ' + t('cam.los'), 1600); }
+  else if (x === 'vr') { SCH.vr = !SCH.vr; if (SCH.vr && APP.cam !== 'fpv') { APP.cam = 'fpv'; applyFov(); } schUiSync(); }
+  else if (x === 'gyro') { schGyro(!SCH.gyro); schUiSync(); }
+  else if (x === 'rth') { schUiClose(); schRth(); }
+  else if (x === 'court') { schLessonEnd(true); schUiClose(); if (schHave() !== 'cam' && schHave() !== 'fpv') await schSetType('cam'); else if (!APP.veh.landed) await spawn('drone'); schCourt(); APP.started = true; APP.paused = false; $('#startOverlay').hidden = true; updateDock(); toast(t('sch.field.courtOn'), 5000); }
+});
+SCH_UI.sheet.addEventListener('input', e => {
+  const id = e.target.id, v = e.target.value;
+  if (id === 'schTilt') { SCH.tilt = +v; $('#schTiltV').textContent = v + '°'; schSave(); }
+  else if (id === 'schExpo') { SCH.expo = +v; $('#schExpoV').textContent = Math.round(v * 100) + '%'; schSave(); }
+  else if (id === 'schStk') { SCH.sticks = e.target.checked; schSave(); }
+  else if (id === 'schExam') { SCH.exam = e.target.checked; schSave(); $$('[data-b]', SCH_UI.sheet).forEach(s => { const d = SCH_L.find(q => q.id === s.dataset.b); s.textContent = schBest(d); }); }
+  else if (id === 'schExaminer') { SCH.examiner = e.target.checked; SCH.exT = 0; SCH.exNext = 20 + Math.random() * 30; schSave(); }
+});
+
+/* ---------- the lesson panel ---------- */
+const schClock = s => `${Math.floor(s / 60)}:${pad2(Math.floor(s % 60))}`;
+function schHudShow(L) {
+  const el = SCH_UI.hud; el.hidden = false; el.dataset.end = '';
+  el.innerHTML = `<b id="schT"></b><span id="schM"></span><div class="bar"><u id="schBar"></u></div><span id="schI" class="mut small"></span><div class="row"><button class="btn sm" data-h="retry">${esc(t('sch.retry'))}</button><button class="btn sm" data-h="quit">${esc(t('sch.quit'))}</button></div>`;
+}
+function schHudHide() { SCH_UI.hud.hidden = true; }
+function schHudTick(dt) {
+  const L = SCH.lesson, U = SCH_UI; U.n++;
+  if (L && !L.done && U.n % 6 === 0 && !U.hud.hidden) {
+    const ex = SCH.exam && L.def.atti; $('#schT').textContent = `${t('sch.l.' + L.def.id)}${ex ? ' · ' + t('sch.examTag') : ''} · ${schClock(L.t)}${L.def.timed ? '' : ' · ' + t('sch.score', { n: Math.round(L.score) })}`;
+    $('#schM').textContent = L.msg || ''; $('#schBar').style.width = Math.round(clamp(L.prog || 0, 0, 1) * 100) + '%'; $('#schI').textContent = L.info || '';
+  }
+  const c = U.sticks, show = SCH.sticks && APP.started && !APP.paused && !!SCH.last; if (c.hidden === show) c.hidden = !show;
+  if (show) schSticksDraw(c, SCH.last);
+  labHudTick();
+}
+function schSticksDraw(c, s) {
+  const g = c.getContext('2d'), m = SCH.stickMode, sw = m === 1 || m === 3, Lx = m >= 3 ? s.rol : s.yaw, Ly = sw ? s.pit : s.thr, Rx = m >= 3 ? s.yaw : s.rol, Ry = sw ? s.thr : s.pit;
+  g.clearRect(0, 0, c.width, c.height);
+  [[Lx, Ly, 8], [Rx, Ry, 154]].forEach(([x, y, ox]) => {
+    g.fillStyle = 'rgba(11,17,20,.55)'; g.strokeStyle = 'rgba(236,231,220,.5)'; g.lineWidth = 1; g.beginPath(); g.rect(ox + 0.5, 4.5, 88, 88); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(ox + 44, 4); g.lineTo(ox + 44, 92); g.moveTo(ox, 48); g.lineTo(ox + 88, 48); g.strokeStyle = 'rgba(236,231,220,.22)'; g.stroke();
+    g.fillStyle = '#f0c879'; g.beginPath(); g.arc(ox + 44 + clamp(x, -1, 1) * 40, 48 - clamp(y, -1, 1) * 40, 6, 0, 7); g.fill();
+  });
+  g.fillStyle = 'rgba(236,231,220,.8)'; g.font = '10px system-ui'; g.textAlign = 'center'; g.fillText('MODE ' + m, 125, 52);
+}
+/* the result: score or time, what was lost where, the flown line against the drawn one */
+function schHudEnd(L) {
+  const el = SCH_UI.hud, d = L.def, ex = SCH.exam && d.atti, li = [];
+  if (L.fail) li.push(t(L.fail)); if (L.viol && ex) li.push(t(L.viol));
+  for (const [k, n] of Object.entries(L.notes)) li.push(t('sch.d.' + k, { n: Math.round(n) }));
+  if (L.tDev > 0) li.push(t('sch.r.dev', { max: L.maxDev.toFixed(1), mean: L.mean.toFixed(1) }));
+  if (L.landD != null) li.push(t('sch.r.land', { d: L.landD.toFixed(1) }));
+  if (L.goals != null) li.push(t('sch.r.goals', { n: L.goals }));
+  if (L.found != null) li.push(t('sch.r.found', { n: L.found }));
+  if (L.drops) li.push(t('sch.r.drops', { d: L.drops.map(m => m.toFixed(1)).join(' · ') }));
+  if (L.fix) li.push(t('sch.res.fix', { p: L.fix }));
+  if (L.vs != null) li.push(t('sch.r.vs', { v: L.vs.toFixed(1) }));
+  if (L.loss != null) li.push(t('sch.r.loss', { m: Math.round(L.loss) }));
+  if (L.bestLap != null) li.push(t('sch.r.lap', { t: L.bestLap.toFixed(2) }) + (L.top ? ' · ' + t('sch.r.top', { l: L.top.map(x => x.toFixed(2)).join(' / ') }) : ''));
+  if (L.S?.miss) li.push(t('sch.r.miss', { n: L.S.miss }));
+  const i = SCH_L.indexOf(d), next = SCH_L[i + 1] && SCH_L[i + 1].group === d.group ? SCH_L[i + 1] : null;
+  const big = d.timed && L.time != null ? L.time.toFixed(2) + ' s' : t('sch.score', { n: L.score });
+  el.dataset.end = '1';
+  el.innerHTML = `<b>${esc(t('sch.l.' + d.id))}${ex ? ' · ' + esc(t('sch.examTag')) : ''}</b><span class="big ${L.pass ? 'ok' : 'bad'}">${esc(big)}</span>
+    <span class="${L.pass ? 'ok' : 'bad'}">${esc(t(L.pass ? (ex ? 'sch.passExam' : 'sch.pass') : (ex ? 'sch.failExam' : 'sch.fail')))}${L.isBest ? ' · ' + esc(t('sch.newBest')) : ''} · ${schClock(L.t)}</span>
+    <ul>${li.map(x => `<li>${esc(x)}</li>`).join('')}</ul><canvas id="schPlot" width="230" height="170"></canvas>
+    <div class="row"><button class="btn sm primary" data-h="retry">${esc(t('sch.again'))}</button>${next ? `<button class="btn sm" data-h="next" data-id="${esc(next.id)}">${esc(t('sch.next'))}</button>` : ''}<button class="btn sm" data-h="list">${esc(t('sch.list'))}</button><button class="btn sm" data-h="quit">${esc(t('btn.close'))}</button></div>`;
+  schPlot($('#schPlot'), L);
+}
+function schPlot(c, L) {
+  const g = c.getContext('2d'), ideal = (L.steps || []).filter(s => s.k === 'track').map(s => s.pts), gates = (SCH.field?.gates || []).map(G => schLoc(G)), all = [...L.path, ...ideal.flat(), ...gates.map(q => [q.u, q.v]), [0, 0]];
+  if (L.path.length < 2) { c.hidden = true; return; }
+  let a = 1e9, b = -1e9, lo = 1e9, hi = -1e9; for (const p of all) { a = Math.min(a, p[0]); b = Math.max(b, p[0]); lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+  const pad = 10, k = Math.min((c.width - 2 * pad) / Math.max(4, b - a), (c.height - 2 * pad) / Math.max(4, hi - lo)), X = u => pad + (u - a) * k + (c.width - 2 * pad - (b - a) * k) / 2, Y = v => c.height - pad - (v - lo) * k - (c.height - 2 * pad - (hi - lo) * k) / 2;
+  const line = (pts, col, w) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1]))); g.stroke(); };
+  for (const pts of ideal) line(pts, 'rgba(111,211,165,.9)', 3);
+  g.fillStyle = '#f0c879'; for (const q of gates) { g.beginPath(); g.arc(X(q.u), Y(q.v), 3, 0, 7); g.fill(); }
+  line(L.path, '#ffffff', 1.3); g.fillStyle = '#f0c879'; g.beginPath(); g.arc(X(0), Y(0), 4, 0, 7); g.fill();
+}
+SCH_UI.hud.addEventListener('click', e => {
+  const b = e.target.closest('button[data-h]'); if (!b) return; const h = b.dataset.h, L = SCH.lesson, id = L?.def.id;
+  if (h === 'retry' && id) schLessonStart(id); else if (h === 'next') schLessonStart(b.dataset.id); else if (h === 'list') { schLessonEnd(true); schUiOpen(); } else schLessonEnd(!!L?.done);
+});
+
+/* ---------- radio calibration ---------- */
+function schCalOpen() {
+  schCalStart(); const el = SCH_UI.cal; el.hidden = false; clearInterval(SCH_UI.calT);
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c === 'next') { if (!schCalNext()) toast(t('sch.cal.wait'), 2000); } else schCalClose(); };
+  const draw = () => {
+    const r = schCalTick(); if (!r) return schCalClose();
+    if (r.step === 'done') { schCalClose(); toast(t('sch.cal.done'), 4000); return; }
+    const axes = r.axes || [], names = Object.fromEntries(Object.entries(r.ch || {}).map(([k, c]) => [c.i, t('sch.ch.' + k)]));
+    el.innerHTML = `<b>${esc(t('sch.cal.title'))} · ${SCH_CAL_STEPS.indexOf(r.step) + 1}/7</b><span>${esc(t('sch.cal.' + r.step))}</span>
+      ${r.lost ? `<span class="bad">${esc(t('sch.radio.off'))}</span>` : ''}${r.step === 'pick' ? `<span class="mut small">${esc(r.pads.length ? r.pads.map(x => x.slice(0, 44)).join(' / ') : t('sch.radio.none'))}</span>` : ''}
+      ${axes.map((v, i) => `<div class="ax"><span>${i + 1}</span><i><u style="left:${(clamp(v, -1, 1) + 1) * 50}%"></u></i>${names[i] ? `<span></span><span class="mut">${esc(names[i])}</span>` : ''}</div>`).join('')}
+      ${r.cand ? `<span class="ok">${esc(t('sch.cal.cand', { n: r.cand.i + 1 }))}</span>` : ''}
+      <div class="row">${r.step !== 'pick' ? `<button class="btn sm primary" data-c="next">${esc(t('sch.cal.next'))}</button>` : ''}<button class="btn sm" data-c="cancel">${esc(t('sch.cal.cancel'))}</button></div>`;
+  };
+  draw(); SCH_UI.calT = setInterval(draw, 120);
+}
+function schCalClose() { clearInterval(SCH_UI.calT); SCH_UI.cal.hidden = true; SCH.calib = null; }
+
+/* ---------- keys, start-screen button, address (#school, #school/<lesson>) ---------- */
+function schKey(c) {
+  if (c === 'KeyK') { if (SCH_UI.sheet.hidden) schUiOpen(); else schUiClose(); return true; }
+  if (c === 'KeyN') { schRth(); return true; }
+  if (c === 'KeyL') { if (LAB_UI.el.hidden) labOpen(); else closeOverlays(); return true; }
+  if (c === 'KeyJ') { SCH.sticks = !SCH.sticks; schSave(); return true; }
+  if (c === 'Escape' && !SCH_UI.cal.hidden) { schCalClose(); return true; }
+  return false;
+}
+function schBoot(id, kind) { if (kind === 'lab') return labOpen(id); if (CREW.def && CREW.phase !== 'idle') return; if (id && SCH_L.some(d => d.id === id)) schLessonStart(id); else schUiOpen(); }
+$('#startSchool')?.addEventListener('click', () => { AUDIO.start(); schUiOpen(); });
+
+/* ======================= v7 · flight lab (2026-12-20) =======================
+   The part of a simulator that research tools have and games leave out: the numbers behind the flight, to change and to see.
+     · control: the cascaded attitude loop of a multirotor — a rate PID with its filters, the loop rate, the delay and the motor
+       lag — as a step response and as a Bode plot with gain and phase margins
+     · flight-controller processors: what the loop rate of each class does to the delay and to the margins
+     · estimation: gyro, accelerometer and the complementary filter that joins them
+     · battery: a Thevenin model (open-circuit voltage, internal resistance, one RC pair) under the constant power of a hover,
+       for four chemistries by specific energy
+     · endurance: momentum-theory hover power, the battery mass fraction, payload
+   Every page has its text in Chinese and in English and can read either aloud (speechSynthesis). "Apply to flight" flies the FPV
+   quad of the flight school on the same loop model and the same pack.
+   Sources (read 2026-12-20): PX4 controller diagrams and simulation pages; O. Liang, "Flight Controller Processors Explained";
+   L. Bauersfeld & D. Scaramuzza, "Range, Endurance, and Optimal Speed Estimates for Multicopters" (2022); K. Jain & M. Mueller,
+   "Flying batteries" (2019); PNNL Battery500; Wikipedia (lithium polymer, lithium-ion, solid-state battery) for the ranges of
+   specific energy. Internal resistance and the highest discharge rate of each chemistry are illustrative assumptions.            */
+const LAB_KEY = 'aero7:lab';
+const LAB = {
+  tab: 'ctrl', fly: false, live: null, raf: 0,
+  c: { kp: 0.35, ki: 2, kd: 0.005, ka: 8, loop: 4000, gcut: 100, dcut: 80, tm: 0.03, K: 400, noise: 2 },
+  e: { tau: 0.8 },
+  b: { chem: 'lipo', m0: 1.2, pay: 0, mb: 0.6, S: 6, N: 4, r: 0.12, alt: 0 },
+};
+try { const s = JSON.parse(LS.get(LAB_KEY) || '{}'); for (const k of ['c', 'e', 'b']) if (s[k]) Object.assign(LAB[k], s[k]); if (s.tab) LAB.tab = s.tab; } catch { }
+const labSave = () => LS.set(LAB_KEY, JSON.stringify({ c: LAB.c, e: LAB.e, b: LAB.b, tab: LAB.tab }));
+const labGauss = () => { let u = 0; for (let i = 0; i < 4; i++) u += Math.random(); return (u - 2) * 1.7320508; };
+/* chemistries: e = specific energy used here (Wh/kg, inside the published range), r = cell resistance × capacity (mΩ·Ah),
+   cmax = highest continuous discharge rate, cut = cell voltage at which the flight ends */
+const LAB_CHEM = {
+  lipo: { e: 160, r: 15, cmax: 40, cut: 3.0, zh: '鋰聚合物（高放電軟包）', en: 'Lithium polymer (high-rate pouch)', rng: '100–265 Wh/kg' },
+  liion: { e: 250, r: 60, cmax: 5, cut: 2.8, zh: '鋰離子（圓柱電芯）', en: 'Lithium-ion (cylindrical cells)', rng: '160–300 Wh/kg' },
+  semi: { e: 350, r: 80, cmax: 3, cut: 2.8, zh: '高能量鋰離子／半固態', en: 'High-energy Li-ion / semi-solid', rng: '≤ 450 Wh/kg' },
+  solid: { e: 450, r: 100, cmax: 2, cut: 2.8, zh: '固態鋰金屬（研發中）', en: 'Solid-state lithium metal (in development)', rng: '250–500 Wh/kg' },
+};
+
+/* ---------- one body axis: rate PID (D on the filtered gyro) → one loop period of delay → motor lag → angular acceleration ---------- */
+class LabAxis {
+  constructor(c, ks = 1) { this.c = c; this.ks = ks; this.w = 0; this.a = 0; this.gf = 0; this.df = 0; this.i = 0; this.u = 0; this.uq = 0; this.tc = 0; this.pg = 0; }
+  step(h, sp, dist = 0) {
+    const c = this.c, T = Math.max(1 / c.loop, h);
+    const meas = this.w + (c.noise ? labGauss() * c.noise * rad : 0); this.gf += (meas - this.gf) * (1 - Math.exp(-h * 6.2832 * c.gcut));   // gyro: rate + noise, low-pass
+    this.tc += h;
+    if (this.tc >= T - 1e-9) {                                   // one pass of the control loop
+      this.tc -= T; this.u = this.uq;                            // what the last pass worked out reaches the motors now
+      const e = sp - this.gf, d = (this.gf - this.pg) / T; this.pg = this.gf; this.df += (d - this.df) * (1 - Math.exp(-T * 6.2832 * c.dcut));
+      const un = c.kp * e + this.i - c.kd * this.df;
+      if (Math.abs(un) < 1 || Math.sign(e) !== Math.sign(un)) this.i = clamp(this.i + c.ki * e * T, -0.4, 0.4);   // the integrator waits while the output is at its limit
+      this.uq = clamp(c.kp * e + this.i - c.kd * this.df, -1, 1);
+    }
+    this.a += (this.u - this.a) * (1 - Math.exp(-h / c.tm));    // motor and propeller answer with a lag
+    this.w += (c.K * this.ks * this.a + dist) * h; return this.w;
+  }
+}
+/* two step responses at 8 kHz. Inner loop: the rate command jumps to 100°/s (half a second). Whole cascade: the angle command
+   jumps to 20° (one second). A copy of the inner loop without gyro noise runs alongside and gives the figures, so they do not
+   change from run to run; the noisy one is what the plot shows and where the ripple of the motor command is read */
+function labStep(c) {
+  const h = 1 / 8000, ax = new LabAxis(c), q = new LabAxis({ ...c, noise: 0 }), R = 100 * rad, r = { t: [], w: [], cmd: [], u: [] }, cm = [], qw = []; let bad = false;
+  for (let k = 0; k < 4000; k++) {
+    const t = k * h, sp = t >= 0.05 ? R : 0; ax.step(h, sp); q.step(h, sp);
+    if (k % 4 === 0) { r.t.push(t * 1000); r.w.push(ax.w * deg); r.cmd.push(sp * deg); r.u.push(ax.u * 100); cm.push(ax.u * 100); qw.push(q.w * deg); }
+    if (!Number.isFinite(q.w) || Math.abs(q.w) > 60 || !Number.isFinite(ax.w)) { bad = true; break; }
+  }
+  const T = r.t, i0 = T.findIndex(x => x >= 50), at = v => { const i = qw.findIndex((x, j) => j >= i0 && x >= v); return i < 0 ? null : T[i]; }, t10 = at(10), t90 = at(90), mx = Math.max(...qw);
+  let ts = 0; for (let i = qw.length - 1; i >= i0; i--) if (Math.abs(qw[i] - 100) > 5) { ts = i === qw.length - 1 ? null : T[i] - 50; break; }
+  const tail = cm.slice(-300), mu = tail.reduce((a, b) => a + b, 0) / tail.length, rms = Math.sqrt(tail.reduce((a, b) => a + (b - mu) ** 2, 0) / tail.length);
+  // ringing: what is left of the last 150 ms of the quiet copy once a straight line (the slow tail of the integrator) is taken out
+  const qt = qw.slice(-300), nq = qt.length, mx1 = (nq - 1) / 2, my1 = qt.reduce((a, b) => a + b, 0) / Math.max(1, nq), sl = qt.reduce((a, y, i) => a + (i - mx1) * (y - my1), 0) / Math.max(1e-9, qt.reduce((a, _, i) => a + (i - mx1) ** 2, 0));
+  const rs = qt.map((y, i) => y - my1 - sl * (i - mx1)), ring = nq ? Math.max(...rs) - Math.min(...rs) : 0, osc = bad || ring > 3;
+  // the cascade
+  const ay = new LabAxis(c), sp = 20 * rad, o = { t: [], ang: [], cmd: [] }; let ang = 0;
+  for (let k = 0; k < 8000 && !bad; k++) {
+    const t = k * h, on = t >= 0.05; ay.step(h, on ? clamp(c.ka * (sp - ang), -10.5, 10.5) : 0); ang += ay.w * h;
+    if (k % 8 === 0) { o.t.push(t * 1000); o.ang.push(ang * deg); o.cmd.push(on ? 20 : 0); }
+    if (!Number.isFinite(ang) || Math.abs(ang) > 8) break;
+  }
+  const A = o.ang, j0 = o.t.findIndex(x => x >= 50), ta = v => { const i = A.findIndex((x, j) => j >= j0 && x >= v); return i < 0 ? null : o.t[i]; }, a10 = ta(2), a90 = ta(18);
+  let as = 0; for (let i = A.length - 1; i >= j0; i--) if (Math.abs(A[i] - 20) > 1) { as = i === A.length - 1 ? null : o.t[i] - 50; break; }
+  return { r, o, bad, osc, ring, rms, rise: t90 != null && t10 != null ? t90 - t10 : null, over: Math.max(0, mx - 100), settle: ts,
+    arise: a90 != null && a10 != null ? a90 - a10 : null, aover: A.length ? Math.max(0, (Math.max(...A) - 20) / 20 * 100) : 0, asettle: as };
+}
+/* the rate loop opened: L(s) = PID · K/s · motor lag · gyro low-pass · delay; gain and phase over frequency, and the margins */
+function labBode(c) {
+  const T = 1 / c.loop, Td = 1.5 * T, wd = 6.2832 * c.dcut, wg = 6.2832 * c.gcut, o = { f: [], mag: [], ph: [] }; let pm = null, fc = null, gm = null, fp = null, pmag = 0, pph = 0, pf = 0;
+  for (let i = 0; i <= 200; i++) {
+    const f = Math.pow(10, 0.3 + i / 200 * 2.9), w = 6.2832 * f, dn = 1 + (w / wd) ** 2, cr = c.kp + c.kd * w * (w / wd) / dn, ci = -c.ki / w + c.kd * w / dn;
+    const mag = Math.hypot(cr, ci) * c.K / w / Math.hypot(1, w * c.tm) / Math.hypot(1, w / wg), ph = (Math.atan2(ci, cr) - Math.PI / 2 - Math.atan(w * c.tm) - Math.atan(w / wg) - w * Td) * deg, db = 20 * Math.log10(mag);
+    if (i && pmag >= 0 && db < 0) { const k = pmag / (pmag - db); fc = pf * Math.pow(f / pf, k); pm = 180 + pph + (ph - pph) * k; }
+    if (i && pph > -180 && ph <= -180 && gm == null) { const k = (pph + 180) / (pph - ph); fp = pf * Math.pow(f / pf, k); gm = -(pmag + (db - pmag) * k); }
+    o.f.push(f); o.mag.push(db); o.ph.push(Math.max(ph, -400)); pmag = db; pph = ph; pf = f;
+  }
+  return { o, pm, fc, gm, fp, Td, lag: fc ? 360 * fc * Td : null };
+}
+/* attitude from a gyro with a bias and a noisy accelerometer: each alone, and joined by a complementary filter */
+function labEst(tau) {
+  const h = 0.005, n = 2400, o = { t: [], tr: [], gy: [], ac: [], cf: [] }; let g = 0, cfv = 0, pt = 0, eg = 0, ea = 0, ec = 0; const al = tau / (tau + h);
+  for (let k = 0; k < n; k++) {
+    const t = k * h, th = 15 * Math.sin(6.2832 * 0.3 * t) + (t > 6 ? 10 : 0), rate = k ? (th - pt) / h : 0; pt = th;
+    const gyro = rate + 0.6 + labGauss() * 1.5, acc = th + labGauss() * 4 + 3 * Math.sin(6.2832 * 40 * t);
+    g += gyro * h; cfv = al * (cfv + gyro * h) + (1 - al) * acc; eg += (g - th) ** 2; ea += (acc - th) ** 2; ec += (cfv - th) ** 2;
+    if (k % 4 === 0) { o.t.push(t); o.tr.push(th); o.gy.push(g); o.ac.push(acc); o.cf.push(cfv); }
+  }
+  return { o, eg: Math.sqrt(eg / n), ea: Math.sqrt(ea / n), ec: Math.sqrt(ec / n) };
+}
+/* ---------- battery and hover power ---------- */
+const LAB_OCV = [[0, 3.0], [0.05, 3.3], [0.1, 3.45], [0.2, 3.55], [0.5, 3.75], [0.8, 4.0], [0.9, 4.1], [1, 4.2]];
+const labOcv = s => { for (let i = 1; i < LAB_OCV.length; i++) if (s <= LAB_OCV[i][0]) { const a = LAB_OCV[i - 1], b = LAB_OCV[i]; return a[1] + (b[1] - a[1]) * (s - a[0]) / (b[0] - a[0]); } return 4.2; };
+/* electrical power of a hover (W): momentum theory with a propeller figure of merit of 0.6 and a motor efficiency of 0.75 */
+const labHoverP = (m, b) => Math.pow(m * G0, 1.5) / (0.6 * Math.sqrt(2 * 1.225 * Math.exp(-b.alt / 8500) * Math.PI * b.N) * b.r) / 0.75;
+function labPack(b) { const ch = LAB_CHEM[b.chem] || LAB_CHEM.lipo, E = ch.e * b.mb, Q = E / (b.S * 3.7), R0 = ch.r / Q / 1000; return { ch, E, Q, R0, R1: R0 * 0.5, tau: 3.3 }; }
+/* current and voltage of the pack for a power P, with the RC voltage v1 (per cell); null when the pack cannot give that power */
+function labLoad(pk, S, soc, v1, P) { const E0 = S * (labOcv(soc) - v1), R = S * pk.R0, dsc = E0 * E0 - 4 * R * P; if (dsc < 0) return null; const I = (E0 - Math.sqrt(dsc)) / (2 * R); return { I, V: E0 - I * R }; }
+function labDischarge(b, quick) {
+  const pk = labPack(b), m = b.m0 + b.pay + b.mb, P = labHoverP(m, b), S = b.S, o = { t: [], v: [], i: [], soc: [] }; let soc = 1, v1 = 0, t = 0, wh = 0, heat = 0, imax = 0, why = 'cut';
+  const dt = quick ? 4 : 1;
+  while (t < 6 * 3600) {
+    const L = labLoad(pk, S, soc, v1, P); if (!L) { why = 'sag'; break; } if (L.V / S < pk.ch.cut) { why = 'cut'; break; }
+    if (!quick && t % 5 === 0) { o.t.push(t / 60); o.v.push(L.V / S); o.i.push(L.I); o.soc.push(soc * 100); }
+    soc -= L.I * dt / 3600 / pk.Q; v1 += dt * (L.I * pk.R1 - v1) / Math.max(pk.tau, dt); wh += L.V * L.I * dt / 3600; heat += L.I * L.I * (pk.R0 + pk.R1) * S * dt; imax = Math.max(imax, L.I); t += dt;
+    if (soc <= 0) { why = 'empty'; break; }
+  }
+  return { pk, o, P, m, mins: t / 60, wh, usable: wh / pk.E, c: imax / pk.Q, imax, heatW: heat / Math.max(1, t), why, over: imax / pk.Q > pk.ch.cmax, phi: b.mb / m };
+}
+/* endurance against battery mass, for one chemistry */
+function labCurve(b, chem) { const o = { x: [], y: [] }; for (let i = 1; i <= 48; i++) { const mb = (b.m0 + b.pay) * 4 * i / 48, r = labDischarge({ ...b, chem, mb }, true); o.x.push(mb); o.y.push(r.over || r.why === 'sag' && r.mins < 0.2 ? NaN : r.mins); } return o; }
+
+/* ---------- "apply to flight": the FPV quad on the loop model and on the pack ---------- */
+function labAxes(v, dt, ax, wy, az) {
+  const A = v._lab ||= [new LabAxis(LAB.c), new LabAxis(LAB.c, 0.25), new LabAxis(LAB.c)], n = 16, h = dt / n; A[0].w = v.w.x; A[1].w = v.w.y; A[2].w = v.w.z;
+  for (let k = 0; k < n; k++) { A[0].step(h, ax); A[1].step(h, wy); A[2].step(h, az); }
+  v.w.set(A[0].w, A[1].w, A[2].w);
+}
+function labPower(v, dt, aT) {      // the pack under the power the thrust asks for; returns the thrust factor
+  const b = LAB.b, pk = LAB.pk ||= labPack(b), m = b.m0 + b.pay + b.mb, st = v._pk ||= { soc: 1, v1: 0 }, P = labHoverP(m, b) * Math.pow(Math.max(0.02, aT / G0), 1.5);
+  const L = labLoad(pk, b.S, st.soc, st.v1, P), I = L ? L.I : pk.Q * pk.ch.cmax * 2, V = L ? L.V : b.S * pk.ch.cut * 0.9;
+  st.soc = Math.max(0, st.soc - I * dt / 3600 / pk.Q); st.v1 += dt * (I * pk.R1 - st.v1) / pk.tau; v.battery = st.soc <= 0.02 ? 0 : st.soc;
+  LAB.live = { V, I, P, soc: st.soc, c: I / pk.Q, m };
+  return (L ? clamp(V / (b.S * 4.2), 0.5, 1) : 0.5) * 1.8 / m;
+}
+function labFly(on) {
+  LAB.fly = !!on; LAB.pk = null; LAB.live = null; const v = APP.veh; if (v) { v._lab = null; v._pk = null; }
+  if (on && v?.sub !== 'fpv') schSetType('fpv').then(() => toast('飛行實驗室的設定已套用到 FPV 穿越機 · Lab settings now fly the FPV quad', 4500));
+  else toast(on ? '飛行實驗室的設定已套用到飛行 · Lab settings applied to flight' : '已回到一般飛行模型 · Back to the standard flight model', 3500);
+  labHudTick(true);
+}
+
+/* ---------- texts (Chinese and English; read aloud by the browser) ---------- */
+const LAB_TABS = [['ctrl', '控制', 'Control'], ['chip', '飛控晶片', 'Processor'], ['est', '感測融合', 'Estimation'], ['batt', '電池', 'Battery'], ['endu', '航時', 'Endurance']];
+const LAB_TEXT = {
+  ctrl: {
+    zh: ['多旋翼的飛控用串級控制：外圈把角度誤差乘上一個增益，變成想要的角速度；內圈的 PID 再把角速度的誤差變成給馬達的力矩命令。PX4 的文件稱它為標準的串級架構：位置用 P、速度用 PID、姿態用 P、角速度用 PID。',
+      '內圈面對的近似是一個積分器：力矩讓角速度不斷累積。P 決定反應多快；I 抵消固定的偏差，例如重心偏了或有風；D 提供相位超前、壓住過衝，但也放大陀螺儀的雜訊，所以微分之前要先低通濾波。',
+      '真正限制性能的是延遲：取樣、運算、濾波，加上馬達與螺旋槳的反應時間。延遲越長，高頻的相位落後越多。下面第一張圖是內圈對角速度步階的響應；第二張是開迴路的波德圖，算出增益交越頻率、相位裕度與增益裕度；第三張是整個串級對角度步階的響應。相位裕度太小，步階響應就會過衝、振盪。'],
+    en: ['A multirotor flies on cascaded control: the outer loop multiplies the angle error by a gain to get the angular rate it wants; the inner PID turns the error in rate into a torque command for the motors. The PX4 documentation calls this a standard cascaded architecture: P for position, PID for velocity, P for attitude and PID for angular rate.',
+      'What the inner loop faces is close to an integrator: torque keeps adding to the angular rate. P sets how fast the loop answers; I removes a steady offset, such as a shifted centre of gravity or wind; D gives phase lead and holds down the overshoot, but it also amplifies gyro noise, which is why the derivative is low-pass filtered first.',
+      'What really limits performance is delay: sampling, computing, filtering, and the time the motors and propellers need to respond. The longer the delay, the more the phase falls behind at high frequency. The first plot below is the inner loop answering a step in rate; the second is the open-loop Bode plot, with the gain crossover frequency, the phase margin and the gain margin; the third is the whole cascade answering a step in angle. With too little phase margin the step response overshoots and rings.'],
+    fx: ['L(s) = (Kp + Ki/s + Kd·s/(1+s/ωd)) · K/s · 1/(1+τm·s) · 1/(1+s/ωg) · e^(−s·Td)', 'φ(delay) = 360° × f × Td ,  Td = 1.5 / f_loop'],
+  },
+  chip: {
+    zh: ['飛控晶片是一顆微控制器。它每秒固定次數讀取陀螺儀、濾波、計算 PID，再把命令送給電子調速器；這個次數就是迴路頻率。',
+      '迴路越快，取樣與運算造成的延遲越短，也有餘力做更多濾波。常見的等級是：F4 等級，Cortex-M4 核心、168 MHz，PID 迴路每秒四千次；F7 等級，Cortex-M7、216 MHz，每秒八千次；H7 等級，Cortex-M7、480 MHz，同樣每秒八千次，但留下更多運算餘裕。更早的 F1 與 F3 只有 72 MHz，開源韌體 Betaflight 已先後在二〇一七年與二〇一九年停止支援；這裡給它們的每秒一千次與兩千次是示意值。',
+      '不過迴路頻率不是越高越好：資料來源指出，每秒四千次與八千次在飛行中幾乎感覺不出差別，而處理器的負載不宜超過大約百分之七十五。選一個等級，看看延遲與相位裕度怎麼變。'],
+    en: ['A flight-controller chip is a microcontroller. A fixed number of times each second it reads the gyro, filters, computes the PID and sends commands to the speed controllers; that number is the loop rate.',
+      'The faster the loop, the shorter the delay from sampling and computing, and the more room there is for filtering. The common classes are: F4, a Cortex-M4 core at 168 megahertz, running the PID loop four thousand times a second; F7, a Cortex-M7 at 216 megahertz, eight thousand times a second; and H7, a Cortex-M7 at 480 megahertz, also eight thousand times a second but with more computing headroom. The earlier F1 and F3, at 72 megahertz, were dropped by the open-source Betaflight firmware in 2017 and 2019; the one thousand and two thousand loops a second given to them here are illustrative.',
+      'Faster is not always better, though: the source notes that four thousand and eight thousand loops a second are hardly told apart in flight, and that the processor load should stay under about seventy-five per cent. Pick a class and watch the delay and the phase margin change.'],
+    fx: ['Td ≈ T/2 (sample and hold) + T (compute) ,  T = 1 / f_loop', 'gyro low-pass group delay ≈ 1 / (2π·fg)'],
+  },
+  est: {
+    zh: ['飛控沒有辦法直接量到姿態。陀螺儀量的是角速度，積分之後短時間很準，但它的偏差會讓角度慢慢漂走。',
+      '加速度計量得到重力的方向，長時間不會漂，可是飛行中的振動與加速讓它非常吵。',
+      '互補濾波器把兩者接起來：高頻相信陀螺儀，低頻相信加速度計，時間常數決定交界在哪裡。PX4 用擴展卡爾曼濾波器做同樣的事，並把衛星定位、氣壓計與磁力計一起融合。調整時間常數，看三種估測的誤差。'],
+    en: ['A flight controller cannot measure attitude directly. The gyro measures angular rate; integrated, it is accurate for a short while, but its bias makes the angle drift slowly away.',
+      'The accelerometer senses the direction of gravity and does not drift over time, but vibration and acceleration in flight make it very noisy.',
+      'A complementary filter joins the two: it trusts the gyro at high frequency and the accelerometer at low frequency, and its time constant sets where they meet. PX4 does the same job with an extended Kalman filter, which also fuses satellite positioning, the barometer and the magnetometer. Change the time constant and compare the error of the three estimates.'],
+    fx: ['θ̂ = α·(θ̂ + ω·Δt) + (1−α)·θacc ,  α = τ / (τ + Δt)'],
+  },
+  batt: {
+    zh: ['這裡用戴維寧等效電路模擬電池：開路電壓隨電量下降，再扣掉內阻的壓降，以及一組電阻電容造成的暫態。懸停近似定功率的負載：電壓越低，電流就越大，壓降也更大，所以電量的最後一段，電壓掉得特別快。蘇黎世大學的研究指出，這種模型比 Peukert 公式更適合多旋翼的高放電率。',
+      '比能量是每公斤能存多少瓦時。鋰聚合物電池大約一百到二百六十五，一般鋰離子電池一百六十到三百，特殊規格可到四百五十；塊材型的固態電池大約二百五十到五百。美國能源部的 Battery500 計畫在二〇一六年成立，目標是每公斤五百瓦時、一千次循環的鋰金屬電池。',
+      '比能量高的電芯，內阻通常比較高，能承受的放電倍率也比較低。這裡的內阻與倍率上限是示意用的假設，實際數值請看電池的規格書。換一種電池，看電壓、電流、發熱與航時。'],
+    en: ['The battery here is a Thevenin equivalent circuit: an open-circuit voltage that falls with the state of charge, less the drop across the internal resistance and the transient of one resistor-capacitor pair. A hover is close to a constant-power load: the lower the voltage, the higher the current and the larger the drop, which is why the voltage falls so fast at the end of the charge. Research at the University of Zurich found this model better suited than Peukert\'s formula to the high discharge rates of multirotors.',
+      'Specific energy is how many watt-hours a kilogram stores. Lithium polymer packs hold about one hundred to two hundred and sixty-five, ordinary lithium-ion cells one hundred and sixty to three hundred, and specialty cells up to four hundred and fifty; bulk solid-state cells are put at about two hundred and fifty to five hundred. The Battery500 consortium of the United States Department of Energy, formed in 2016, aims at lithium-metal cells of five hundred watt-hours a kilogram that last one thousand cycles.',
+      'Cells with more specific energy usually have more internal resistance and tolerate lower discharge rates. The resistance and the rate limits used here are illustrative assumptions; the real values are on the cell\'s data sheet. Change the chemistry and compare voltage, current, heat and endurance.'],
+    fx: ['V = S·(OCV(SoC) − I·R0 − V1) ,  P = V·I ,  dV1/dt = (I·R1 − V1)/τ', 'C-rate = I / Q'],
+  },
+  endu: {
+    zh: ['懸停要多少功率，可以用動量理論估算：功率和重量的一點五次方成正比，和螺旋槳半徑、空氣密度的平方根成反比。重量多一成，功率大約多一成五；槳越大、空氣越濃，越省電。這裡採用研究中的典型值：螺旋槳效率零點六、馬達效率零點七五。',
+      '電池加重會帶來更多能量，也讓飛機更重。加州大學柏克萊分校的研究推導出：在理想情況下，電池佔總重三分之二時航時最長，再加電池反而飛得更短。',
+      '實際上，放電倍率、機身結構與馬達推力的極限，會讓最佳點低得多。加上酬載，例如救災物資或熱像儀，可以看到航時怎麼變；圖上四條線是四種電池。'],
+    en: ['The power a hover needs can be estimated with momentum theory: it grows with weight to the power of one and a half, and falls with the propeller radius and with the square root of air density. Ten per cent more weight needs about fifteen per cent more power; larger propellers and denser air save energy. Typical values from the research are used here: a propeller efficiency of 0.6 and a motor efficiency of 0.75.',
+      'A heavier battery brings more energy and also makes the aircraft heavier. Research at the University of California, Berkeley, derived that in the ideal case endurance is longest when the battery is two thirds of the total mass; beyond that, more battery means a shorter flight.',
+      'In practice the discharge rate, the airframe and the thrust of the motors put the best point much lower. Add a payload, such as relief supplies or a thermal camera, and see how the endurance changes; the four lines in the plot are the four chemistries.'],
+    fx: ['P = (m·g)^1.5 / (η·√(2·ρ·π·N)·r)', 't ∝ φ·√(1−φ) ,  φ = m_battery / m_total ,  max at φ = 2/3'],
+  },
+};
+const LAB_SRC = [['PX4 · Controller Diagrams', 'https://docs.px4.io/main/en/flight_stack/controller_diagrams'], ['PX4 · Simulation', 'https://docs.px4.io/main/en/simulation/'],
+  ['O. Liang · Flight Controller Processors Explained', 'https://oscarliang.com/f1-f3-f4-flight-controller/'], ['Bauersfeld & Scaramuzza 2022 · Range, Endurance, and Optimal Speed Estimates for Multicopters', 'https://arxiv.org/abs/2109.04741'],
+  ['Jain & Mueller 2019 · Flying batteries', 'https://arxiv.org/abs/1909.10091'], ['PNNL · Battery500 Consortium', 'https://www.pnnl.gov/innovation-center-battery500-consortium'],
+  ['Wikipedia · Lithium polymer battery', 'https://en.wikipedia.org/wiki/Lithium_polymer_battery'], ['Wikipedia · Lithium-ion battery', 'https://en.wikipedia.org/wiki/Lithium-ion_battery'], ['Wikipedia · Solid-state battery', 'https://en.wikipedia.org/wiki/Solid-state_battery']];
+const LAB_CHIPS = [['F1', 'Cortex-M3 · 72 MHz', 1000], ['F3', 'Cortex-M4 · 72 MHz', 2000], ['F4', 'Cortex-M4 · 168 MHz', 4000], ['F7', 'Cortex-M7 · 216 MHz', 8000], ['H7', 'Cortex-M7 · 480 MHz', 8000]];
+const LAB_PRE = { ok: { kp: 0.35, ki: 2, kd: 0.005, ka: 8 }, soft: { kp: 0.12, ki: 0.5, kd: 0.002, ka: 3 }, tight: { kp: 1.3, ki: 6, kd: 0.001, ka: 14 }, noD: { kp: 0.45, ki: 2, kd: 0, ka: 8 } };
+const labZh = s => I18N.lang === 'zh-Hans' ? tourHans(s) : s;
+
+/* ---------- plots ---------- */
+function labPlot(cv, series, o = {}) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, L = 44, R = o.ry ? 46 : 10, T = 8, B = 22, ny = o.ny || 4; g.clearRect(0, 0, W, H);
+  let x0 = 1e99, x1 = -1e99, y0 = o.y0 ?? 1e99, y1 = o.y1 ?? -1e99;
+  for (const s of series) for (let i = 0; i < s.x.length; i++) { const x = o.logx ? Math.log10(s.x[i]) : s.x[i], y = s.y[i]; if (!Number.isFinite(y)) continue; x0 = Math.min(x0, x); x1 = Math.max(x1, x); if (o.y0 == null) y0 = Math.min(y0, y); if (o.y1 == null) y1 = Math.max(y1, y); }
+  if (!(x1 > x0)) return; if (!(y1 > y0)) { y1 = y0 + 1; } const py = (y1 - y0) * 0.06; if (o.y0 == null) y0 -= py; if (o.y1 == null) y1 += py;
+  const X = x => L + ((o.logx ? Math.log10(x) : x) - x0) / (x1 - x0) * (W - L - R), Y = y => H - B - (y - y0) / (y1 - y0) * (H - T - B);
+  g.font = '10px system-ui'; g.fillStyle = 'rgba(236,231,220,.75)'; g.strokeStyle = 'rgba(236,231,220,.14)'; g.lineWidth = 1;
+  for (let i = 0; i <= ny; i++) { const y = y0 + (y1 - y0) * i / ny, yy = Y(y); g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke(); g.textAlign = 'right'; g.fillText(Math.abs(y) >= 100 || o.ry ? y.toFixed(0) : y.toFixed(Math.abs(y1 - y0) < 5 ? 2 : 1), L - 4, yy + 3); if (o.ry) { g.textAlign = 'left'; g.fillText(o.ry(y), W - R + 4, yy + 3); } }
+  if (o.logx) { for (let k = Math.floor(x0); k <= Math.ceil(x1); k++) for (const m of [1, 2, 5]) { const v = m * Math.pow(10, k), lv = Math.log10(v); if (lv < x0 - 1e-9 || lv > x1 + 1e-9) continue; const xx = X(v); g.beginPath(); g.moveTo(xx, T); g.lineTo(xx, H - B); g.stroke(); g.textAlign = 'center'; g.fillText(String(v), xx, H - 8); } }
+  else for (let i = 0; i <= 4; i++) { const xv = x0 + (x1 - x0) * i / 4, xx = L + (W - L - R) * i / 4; g.textAlign = 'center'; g.fillText(xv >= 100 ? xv.toFixed(0) : xv.toFixed(xv < 10 ? 1 : 0), xx, H - 8); }
+  if (o.hl != null) { g.strokeStyle = 'rgba(255,181,71,.6)'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(L, Y(o.hl)); g.lineTo(W - R, Y(o.hl)); g.stroke(); g.setLineDash([]); }
+  for (const s of series) { g.strokeStyle = s.c; g.lineWidth = s.w || 1.6; g.beginPath(); let pen = false; for (let i = 0; i < s.x.length; i++) { const y = s.y[i]; if (!Number.isFinite(y)) { pen = false; continue; } const xx = X(s.x[i]), yy = clamp(Y(y), T - 2, H - B + 2); pen ? g.lineTo(xx, yy) : g.moveTo(xx, yy); pen = true; } g.stroke(); }
+  for (const m of o.marks || []) { g.fillStyle = m.c || '#f0c879'; g.beginPath(); g.arc(X(m.x), Y(m.y), 4, 0, 7); g.fill(); }
+  g.fillStyle = 'rgba(236,231,220,.85)'; g.textAlign = 'left'; let lx = L + 6; for (const s of series) if (s.n) { g.fillStyle = s.c; g.fillRect(lx, T + 2, 10, 3); g.fillStyle = 'rgba(236,231,220,.85)'; g.fillText(s.n, lx + 14, T + 8); lx += 22 + g.measureText(s.n).width; }
+  if (o.xl) { g.textAlign = 'right'; g.fillText(o.xl, W - R - 2, H - B - 5); }
+}
+
+/* ---------- the page ---------- */
+const LAB_UI = { el: schEl('labSheet'), hud: schEl('labHud', 'glass') };
+const labSl = (o, k, zh, en, min, max, step, show) => `<label class="lsl"><span>${esc(labZh(zh))} <small>${esc(en)}</small></span><input type="range" data-o="${o}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${LAB[o][k]}"><b data-v="${o}.${k}">${esc(show(LAB[o][k]))}</b></label>`;
+const LAB_FMT = { 'c.kp': v => (+v).toFixed(2), 'c.ki': v => (+v).toFixed(1), 'c.kd': v => (v * 1000).toFixed(2) + '×10⁻³', 'c.ka': v => (+v).toFixed(1), 'c.gcut': v => v + ' Hz', 'c.dcut': v => v + ' Hz', 'c.tm': v => Math.round(v * 1000) + ' ms', 'c.noise': v => v + ' °/s',
+  'e.tau': v => (+v).toFixed(2) + ' s', 'b.m0': v => (+v).toFixed(2) + ' kg', 'b.pay': v => (+v).toFixed(2) + ' kg', 'b.mb': v => (+v).toFixed(2) + ' kg', 'b.S': v => v + ' S', 'b.r': v => Math.round(v * 100) + ' cm', 'b.alt': v => v + ' m' };
+function labOpen(tab) {
+  if (TOUR.on || APP.state !== 'sim') return; if (CREW.def && CREW.phase !== 'idle') { toast(t('sch.crewBusy'), 3500); return; }
+  closeOverlays(); if (LAB_TEXT[tab]) LAB.tab = tab; LAB_UI.el.hidden = false; labRender(); if (APP.started && !APP.paused) { APP.paused = true; APP.pausedBySheet = true; updateDock(); }
+}
+function labRender() {
+  const el = LAB_UI.el, tb = LAB.tab, T = LAB_TEXT[tb], f = (k, ...a) => labSl(k.split('.')[0], k.split('.')[1], ...a, LAB_FMT[k]);
+  const ctl = {
+    ctrl: `<div class="row">${Object.entries({ ok: ['適中', 'Balanced'], soft: ['太鬆', 'Soft'], tight: ['太緊', 'Too tight'], noD: ['沒有 D', 'No D'] }).map(([k, [z, e]]) => `<button class="btn sm" data-pre="${k}">${esc(labZh(z))} · ${e}</button>`).join('')}</div>
+      ${f('c.kp', 'P 增益', 'P gain', 0.05, 1.6, 0.01)}${f('c.ki', 'I 增益', 'I gain', 0, 10, 0.1)}${f('c.kd', 'D 增益', 'D gain', 0, 0.01, 0.0001)}${f('c.ka', '外圈角度增益', 'Angle gain (outer loop)', 2, 20, 0.5)}
+      ${f('c.gcut', '陀螺儀低通', 'Gyro low-pass', 20, 400, 5)}${f('c.dcut', 'D 項低通', 'D-term low-pass', 20, 300, 5)}${f('c.tm', '馬達時間常數', 'Motor time constant', 0.01, 0.1, 0.005)}${f('c.noise', '陀螺儀雜訊', 'Gyro noise', 0, 10, 0.5)}`,
+    chip: `<div class="seg" id="labChip">${LAB_CHIPS.map(([n, d, hz], i) => `<button data-hz="${hz}" data-i="${i}" aria-pressed="${LAB.chip != null ? LAB.chip === i : i === LAB_CHIPS.findIndex(q => q[2] === LAB.c.loop)}">${n} <small>${d} · ${hz / 1000} kHz${i < 2 ? '*' : ''}</small></button>`).join('')}</div><p class="mut small">* ${esc(labZh('示意值'))} · illustrative</p>${f('c.gcut', '陀螺儀低通', 'Gyro low-pass', 20, 400, 5)}`,
+    est: f('e.tau', '互補濾波時間常數 τ', 'Complementary-filter time constant τ', 0.05, 5, 0.05),
+    batt: `<div class="seg" id="labChem">${Object.entries(LAB_CHEM).map(([k, c]) => `<button data-chem="${k}" aria-pressed="${LAB.b.chem === k}">${esc(labZh(c.zh))} <small>${esc(c.en)} · ${c.rng}</small></button>`).join('')}</div>
+      ${f('b.m0', '機身重量（不含電池）', 'Airframe mass (no battery)', 0.2, 10, 0.05)}${f('b.pay', '酬載', 'Payload', 0, 5, 0.05)}${f('b.mb', '電池重量', 'Battery mass', 0.05, 8, 0.05)}${f('b.S', '串聯數', 'Cells in series', 2, 14, 1)}${f('b.r', '螺旋槳半徑', 'Propeller radius', 0.03, 0.4, 0.01)}${f('b.alt', '海拔', 'Altitude', 0, 4000, 100)}`,
+  }; ctl.endu = ctl.batt;
+  const zf = /^zh/.test(I18N.lang), pz = T.zh.map(p => `<p>${esc(labZh(p))}</p>`).join(''), pe = T.en.map(p => `<p>${esc(p)}</p>`).join('');
+  el.innerHTML = `<header><h3>${zf ? esc(labZh('飛行實驗室')) + ' · Flight Lab' : 'Flight Lab · ' + esc(labZh('飛行實驗室'))}</h3><button class="btn sm" data-x="close" aria-label="close">×</button></header>
+    <div class="seg" id="labTabs">${LAB_TABS.map(([k, z, e]) => `<button data-tab="${k}" aria-pressed="${k === tb}">${esc(labZh(z))} <small>${e}</small></button>`).join('')}</div>
+    <div class="ltxt">${zf ? pz + `<div class="len">${pe}</div>` : pe + `<div class="len">${pz}</div>`}${T.fx.map(x => `<code>${esc(x)}</code>`).join('')}</div>
+    <div class="row"><button class="btn sm" data-say="zh">▶ ${esc(labZh('中文口白'))}</button><button class="btn sm" data-say="en">▶ English narration</button><button class="btn sm" data-say="stop">■</button>
+      <button class="btn sm" data-x="fly" aria-pressed="${LAB.fly}">${esc(labZh('套用到飛行'))} · Apply to flight</button></div>
+    ${ctl[tb]}<div id="labRes" class="lres"></div><canvas id="labC1" width="700" height="230"></canvas><canvas id="labC2" width="700" height="250"${tb === 'ctrl' || tb === 'chip' ? '' : ' hidden'}></canvas><canvas id="labC3" width="700" height="190"${tb === 'ctrl' ? '' : ' hidden'}></canvas>
+    <p class="mut small">${esc(labZh('資料來源'))} · Sources: ${LAB_SRC.map(([n, u]) => `<a href="${u}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`;
+  labCalc();
+}
+const labRow = (zh, en) => `<div><span>${esc(labZh(zh))}</span><small>${esc(en)}</small></div>`;
+function labCalc() {
+  const el = LAB_UI.el, tb = LAB.tab, c1 = $('#labC1', el), c2 = $('#labC2', el), c3 = $('#labC3', el), res = $('#labRes', el); if (!c1) return; let h = '';
+  if (tb === 'ctrl' || tb === 'chip') {
+    const s = labStep(LAB.c), b = labBode(LAB.c), un = s.osc || b.pm == null || b.pm < 10 || (b.gm != null && b.gm < 3), low = !un && (b.pm < 30 || s.over > 40), slow = !un && !low && (b.fc < 8 || s.rise == null), ok = !un && !low;
+    const v = un ? ['不穩定或持續振盪', 'Unstable or ringing'] : low ? ['裕度不足：過衝大、容易振盪', 'Too little margin: large overshoot, close to ringing'] : slow ? ['很穩，但反應偏慢', 'Stable, but slow'] : ['穩定，反應快', 'Stable and quick'];
+    const n = x => x == null ? '—' : x.toFixed(x < 10 ? 1 : 0);
+    h = labRow(`內圈（角速度 100°/s 步階）：上升時間 ${n(s.rise)} ms・過衝 ${n(s.over)}%・安定時間 ${n(s.settle)} ms・馬達命令抖動 ${s.rms.toFixed(1)}%`, `Inner loop (100°/s rate step): rise ${n(s.rise)} ms · overshoot ${n(s.over)}% · settling ${n(s.settle)} ms · motor-command ripple ${s.rms.toFixed(1)}%`)
+      + labRow(`開迴路：增益交越 ${n(b.fc)} Hz・相位裕度 ${n(b.pm)}°・增益裕度 ${n(b.gm)} dB・迴路延遲 ${(b.Td * 1000).toFixed(2)} ms（交越處落後 ${n(b.lag)}°）`, `Open loop: gain crossover ${n(b.fc)} Hz · phase margin ${n(b.pm)}° · gain margin ${n(b.gm)} dB · loop delay ${(b.Td * 1000).toFixed(2)} ms (${n(b.lag)}° of lag at crossover)`)
+      + (tb === 'ctrl' ? labRow(`串級（角度 20° 步階）：上升時間 ${n(s.arise)} ms・過衝 ${n(s.aover)}%・安定時間 ${n(s.asettle)} ms`, `Cascade (20° angle step): rise ${n(s.arise)} ms · overshoot ${n(s.aover)}% · settling ${n(s.asettle)} ms`) : '')
+      + `<div class="${ok ? 'ok' : 'bad'}"><span>${esc(labZh(v[0]))}</span><small>${v[1]}</small></div>`;
+    labPlot(c1, [{ x: s.r.t, y: s.r.cmd, c: 'rgba(236,231,220,.5)', n: labZh('命令') + ' cmd (°/s)' }, { x: s.r.t, y: s.r.w, c: '#6fd3a5', w: 2, n: labZh('角速度') + ' rate (°/s)' }, { x: s.r.t, y: s.r.u, c: '#7fd4ff', w: 1, n: labZh('馬達命令') + ' motor cmd (%)' }], { y0: -60, y1: 180, xl: 'ms' });
+    labPlot(c2, [{ x: b.o.f, y: b.o.mag, c: '#f0c879', w: 2, n: labZh('增益（左軸）') + ' gain, left axis (dB)' }, { x: b.o.f, y: b.o.ph.map(p => p / 3), c: '#ff9c8a', n: labZh('相位（右軸）') + ' phase, right axis' }], { logx: true, y0: -120, y1: 60, ny: 6, hl: -60, ry: y => (y * 3).toFixed(0) + '°', xl: 'Hz', marks: b.fc ? [{ x: b.fc, y: 0 }, { x: b.fc, y: (b.pm - 180) / 3, c: '#ff9c8a' }] : [] });
+    if (tb === 'ctrl' && c3) labPlot(c3, [{ x: s.o.t, y: s.o.cmd, c: 'rgba(236,231,220,.5)', n: labZh('角度命令') + ' angle cmd (°)' }, { x: s.o.t, y: s.o.ang, c: '#f0c879', w: 2, n: labZh('角度') + ' angle (°)' }], { y0: -4, y1: 30, xl: 'ms' });
+  } else if (tb === 'est') {
+    const r = labEst(LAB.e.tau);
+    h = labRow(`均方根誤差：只用陀螺儀 ${r.eg.toFixed(1)}°・只用加速度計 ${r.ea.toFixed(1)}°・互補濾波 ${r.ec.toFixed(1)}°`, `RMS error: gyro only ${r.eg.toFixed(1)}° · accelerometer only ${r.ea.toFixed(1)}° · complementary filter ${r.ec.toFixed(1)}°`);
+    labPlot(c1, [{ x: r.o.t, y: r.o.ac, c: 'rgba(127,212,255,.35)', w: 1, n: labZh('加速度計') + ' accel' }, { x: r.o.t, y: r.o.gy, c: '#ff9c8a', n: labZh('陀螺儀積分') + ' gyro' }, { x: r.o.t, y: r.o.tr, c: 'rgba(236,231,220,.9)', w: 2, n: labZh('真實') + ' true' }, { x: r.o.t, y: r.o.cf, c: '#6fd3a5', w: 2, n: labZh('互補濾波') + ' fused' }], { y0: -30, y1: 40, xl: 's' });
+  } else {
+    const r = labDischarge(LAB.b), pk = r.pk, why = { cut: ['到達截止電壓', 'reached the cut-off voltage'], sag: ['電壓撐不住這個功率', 'the pack cannot hold this power'], empty: ['電量用完', 'empty'] }[r.why];
+    h = labRow(`總重 ${r.m.toFixed(2)} kg（電池佔 ${(r.phi * 100).toFixed(0)}%）・懸停功率 ${r.P.toFixed(0)} W・電池 ${pk.E.toFixed(0)} Wh、${pk.Q.toFixed(1)} Ah、每顆內阻 ${(pk.R0 * 1000).toFixed(1)} mΩ`, `All-up ${r.m.toFixed(2)} kg (battery ${(r.phi * 100).toFixed(0)}%) · hover power ${r.P.toFixed(0)} W · pack ${pk.E.toFixed(0)} Wh, ${pk.Q.toFixed(1)} Ah, ${(pk.R0 * 1000).toFixed(1)} mΩ a cell`)
+      + labRow(`懸停航時 ${r.mins.toFixed(1)} 分鐘（${why[0]}）・最大電流 ${r.imax.toFixed(1)} A＝${r.c.toFixed(1)} C・電池發熱 ${r.heatW.toFixed(1)} W・用掉 ${(r.usable * 100).toFixed(0)}% 的能量`, `Hover endurance ${r.mins.toFixed(1)} min (${why[1]}) · peak current ${r.imax.toFixed(1)} A = ${r.c.toFixed(1)} C · heat in the pack ${r.heatW.toFixed(1)} W · ${(r.usable * 100).toFixed(0)}% of the energy used`)
+      + (r.over ? `<div class="bad"><span>${esc(labZh(`放電倍率 ${r.c.toFixed(1)} C 超過這種電池的假設上限 ${pk.ch.cmax} C`))}</span><small>The ${r.c.toFixed(1)} C discharge is above the ${pk.ch.cmax} C assumed for this chemistry</small></div>` : '');
+    if (tb === 'batt') labPlot(c1, [{ x: r.o.t, y: r.o.v, c: '#f0c879', w: 2, n: labZh('每顆電壓') + ' V/cell' }, { x: r.o.t, y: r.o.i.map(x => 3 + x / Math.max(1, r.imax) * 1.2), c: '#7fd4ff', n: labZh('電流') + ' current (rel.)' }, { x: r.o.t, y: r.o.soc.map(x => 3 + x / 100 * 1.2), c: 'rgba(111,211,165,.8)', n: 'SoC' }], { y0: 2.7, y1: 4.3, hl: pk.ch.cut, xl: 'min' });
+    else {
+      const col = { lipo: '#f0c879', liion: '#7fd4ff', semi: '#6fd3a5', solid: '#ff9c8a' }, S = Object.keys(LAB_CHEM).map(k => { const q = labCurve(LAB.b, k); return { ...q, c: col[k], w: k === LAB.b.chem ? 2.4 : 1.2, n: LAB_CHEM[k].en.split(' (')[0] }; });
+      const cur = S.find((_, i) => Object.keys(LAB_CHEM)[i] === LAB.b.chem), bi = cur.y.reduce((b, y, i) => Number.isFinite(y) && y > (cur.y[b] || 0) ? i : b, 0);
+      h += labRow(`這種電池的最佳電池重量約 ${cur.x[bi].toFixed(2)} kg，航時 ${cur.y[bi].toFixed(1)} 分鐘；理想的三分之二是 ${(2 * (LAB.b.m0 + LAB.b.pay)).toFixed(2)} kg`, `Best battery mass for this chemistry about ${cur.x[bi].toFixed(2)} kg for ${cur.y[bi].toFixed(1)} min; the ideal two thirds would be ${(2 * (LAB.b.m0 + LAB.b.pay)).toFixed(2)} kg`);
+      labPlot(c1, S, { y0: 0, xl: labZh('橫軸：電池重量') + ' kg · ' + labZh('縱軸：航時') + ' min', marks: [{ x: LAB.b.mb, y: r.mins }] });
+    }
+  }
+  res.innerHTML = h;
+}
+function labSay(lang) {
+  const S = globalThis.speechSynthesis; if (!S || !globalThis.SpeechSynthesisUtterance) { toast('這個瀏覽器沒有語音 · No speech voice in this browser', 3500); return; }
+  S.cancel(); LAB.speaking = lang !== 'stop'; if (lang === 'stop') return; const T = LAB_TEXT[LAB.tab], u = new SpeechSynthesisUtterance((lang === 'zh' ? T.zh.map(labZh) : T.en).join(' ')), tag = lang === 'zh' ? (I18N.lang === 'zh-Hans' ? 'zh-CN' : 'zh-TW') : 'en-US';
+  const vs = S.getVoices() || [], v = vs.find(x => (x.lang || '').replace('_', '-').toLowerCase() === tag.toLowerCase()) || vs.find(x => (x.lang || '').toLowerCase().startsWith(lang)); u.lang = tag; if (v) u.voice = v; u.rate = 0.96; S.speak(u);
+}
+LAB_UI.el.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.x === 'close') { labSay('stop'); LAB_UI.el.hidden = true; if (APP.pausedBySheet) { APP.pausedBySheet = false; if (APP.started) APP.paused = false; updateDock(); } return; }
+  if (d.x === 'fly') { labFly(!LAB.fly); b.setAttribute('aria-pressed', LAB.fly); return; }
+  if (d.say) return labSay(d.say);
+  if (d.tab) { labSay('stop'); LAB.tab = d.tab; labSave(); return labRender(); }
+  if (d.pre) Object.assign(LAB.c, LAB_PRE[d.pre]); else if (d.hz) { LAB.c.loop = +d.hz; LAB.chip = +d.i; } else if (d.chem) { LAB.b.chem = d.chem; LAB.pk = null; } else return;
+  labSave(); labRender();
+});
+LAB_UI.el.addEventListener('input', e => {
+  const d = e.target.dataset; if (!d.o) return; LAB[d.o][d.k] = +e.target.value; const lb = $(`[data-v="${d.o}.${d.k}"]`, LAB_UI.el); if (lb) lb.textContent = LAB_FMT[d.o + '.' + d.k](e.target.value);
+  LAB.pk = null; labSave(); cancelAnimationFrame(LAB.raf); LAB.raf = requestAnimationFrame(labCalc);
+});
+/* while the lab flies the aircraft: the pack and the loop in one line */
+function labHudTick(force) {
+  if (LAB.speaking && LAB_UI.el.hidden) { LAB.speaking = false; try { speechSynthesis.cancel(); } catch { } }     // the page was closed: the reading stops
+  const el = LAB_UI.hud, L = LAB.live, on = LAB.fly && APP.veh?.sub === 'fpv' && !!L && !TOUR.on; if (el.hidden === on) el.hidden = !on; if (!on || !(force || !el.textContent || APP.frameN % 12 === 0)) return;
+  el.textContent = `${L.V.toFixed(1)} V · ${L.I.toFixed(1)} A · ${L.P.toFixed(0)} W · ${L.c.toFixed(1)} C · SoC ${(L.soc * 100).toFixed(0)}% · ${L.m.toFixed(2)} kg · ${LAB.c.loop / 1000} kHz`;
+}
+
+window.__AERO = { SCH, SCH_L, SCH_UI, FpvPhysics, RcPlanePhysics, schLessonStart, schLessonEnd, schLessonTick, schUiOpen, schUiClose, schSetType, schFault, schRth, schCourt, schCalOpen, schCalTick, schCalNext, schStereo, schLoc, schW, schPut, LAB, LAB_UI, LAB_TEXT, LabAxis, labOpen, labStep, labBode, labEst, labDischarge, labCurve, labFly, labSay, get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
