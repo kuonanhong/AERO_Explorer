@@ -365,6 +365,7 @@ data/tours/tw-x-green-island.json
 data/tours/tw-x-guanyin-dashe.json
 data/tours/tw-x-guoling-park.json
 data/tours/tw-x-harbour-tunnel.json
+data/tours/tw-x-hehuan-peaks.json
 data/tours/tw-x-hunei.json
 data/tours/tw-x-jiaxian.json
 data/tours/tw-x-jinshi-lake.json
@@ -405,9 +406,11 @@ data/tours/tw-x-xiaogang-forest-park.json
 data/tours/tw-x-xiaogang.json
 data/tours/tw-x-xiaoliuqiu.json
 data/tours/tw-x-xinxing.json
+data/tours/tw-x-xueshan-main-peak.json
 data/tours/tw-x-yanchao-mud-volcano.json
 data/tours/tw-x-yellow-butterfly-valley.json
 data/tours/tw-x-yongan.json
+data/tours/tw-x-yushan-main-peak.json
 data/tours/tw-x-yushan-national-park.json
 data/tours/tw-x-zengwen-dam.json
 data/tours/tw-x-ziguan.json
@@ -504,6 +507,7 @@ data/tours_long/tw-x-green-island.json
 data/tours_long/tw-x-guanyin-dashe.json
 data/tours_long/tw-x-guoling-park.json
 data/tours_long/tw-x-harbour-tunnel.json
+data/tours_long/tw-x-hehuan-peaks.json
 data/tours_long/tw-x-hunei.json
 data/tours_long/tw-x-jiaxian.json
 data/tours_long/tw-x-jinshi-lake.json
@@ -538,9 +542,11 @@ data/tours_long/tw-x-wushantou-dam.json
 data/tours_long/tw-x-xiaogang-forest-park.json
 data/tours_long/tw-x-xiaogang.json
 data/tours_long/tw-x-xinxing.json
+data/tours_long/tw-x-xueshan-main-peak.json
 data/tours_long/tw-x-yanchao-mud-volcano.json
 data/tours_long/tw-x-yellow-butterfly-valley.json
 data/tours_long/tw-x-yongan.json
+data/tours_long/tw-x-yushan-main-peak.json
 data/tours_long/tw-x-zengwen-dam.json
 data/tours_long/tw-x-ziguan.json
 data/tours_long/unesco-1083.json

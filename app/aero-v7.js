@@ -582,7 +582,7 @@ const VEC = {
       if (f.type !== 3) continue; const cls = f.props.class || 'water'; if (!WATER_CLASSES.has(cls)) continue;
       for (const poly of polygonsOf(f.rings)) {
         const rings = poly.map(r => r.map(p => toXZ(wl.extent, p))); const outer = rings[0];
-        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : lakeShare(lakeLevel(cls, rings, hs), cls, rings, b, t);
+        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : lakeShare(lakeLevel(cls, rings, hs, b), cls, rings, b, t);
         let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9; for (const [x, z] of outer) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
         t.waterPolys.push({ rings, level, cls, minX, maxX, minZ, maxZ, tb: b });
         if (cls === 'ocean' || level < 0.6) continue;
@@ -590,6 +590,7 @@ const VEC = {
           const cr = lakeClip(rings, b); if (!cr) continue; const contour = cr[0].map(([x, z]) => new THREE.Vector2(x, z)), holes = cr.slice(1).map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
           const tris = THREE.ShapeUtils.triangulateShape(contour, holes), all = contour.concat(...holes);
           for (const tri of tris) for (const k of [tri[0], tri[2], tri[1]]) { const v = all[k]; WP.push(v.x, level + 0.35, v.y); }
+          if (cls !== 'river' && cls !== 'canal') lakeBumps(rings, b, level, WP);
         } catch { }
       }
     }
@@ -1956,7 +1957,7 @@ async function respawn() { $('#warn').hidden = true; const keep = APP.started; c
 
 /* ---------- overlays ---------- */
 function closeOverlays() {
-  let any = false; for (const id of ['card', 'sheet', 'drawer', 'schSheet', 'labSheet']) if (!$('#' + id).hidden) { $('#' + id).hidden = true; any = true; }
+  let any = false; for (const id of ['card', 'sheet', 'drawer', 'schSheet', 'labSheet', 'crsSheet']) if (!$('#' + id).hidden) { $('#' + id).hidden = true; any = true; }
   if (!$('#help').hidden) { toggleHelp(false); any = true; }
   if (APP.pausedBySheet) { APP.pausedBySheet = false; if (APP.started) APP.paused = false; updateDock(); }
   return any;
@@ -2741,6 +2742,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && APP
 addEventListener('hashchange', async () => {
   const [hid, hv, h3] = decodeURIComponent(location.hash.slice(1)).split('/');
   if (hid === 'school' || hid === 'lab') { schBoot(hv, hid); return; }
+  if (hid === 'course') { crsBoot(hv); return; }
   if (hid === 'crew') { if (hv && globalThis.AERO_CREW && hv !== CREW.id) startCrew(hv); return; }
   if (hid === 'mission' && hv) { await loadMissions(); const d = MISSIONS.defs.find(x => x.id === hv); if (d) startAeroAt(d, MTIER[h3] ? h3 : 'beginner'); return; }
   if (hid === 'route') { if (hv && !(TOUR.on && TOUR.run?.plan.route?.id === hv && TOUR.run.plan.view === (h3 || 'window'))) startRoute(hv, h3 || 'window'); return; }
@@ -2767,11 +2769,13 @@ async function boot() {
   if (hid === 'mission' && hv) { await loadMissions(); const d = MISSIONS.defs.find(x => x.id === hv); if (d) return startAeroAt(d, MTIER[h3] ? h3 : 'beginner'); }
   if (hid?.startsWith('wd-') && !PLACE_BY_ID.get(hid)) { $('#loadMsg').textContent = t('menu.countLoading'); await loadCatalogueX(); }
   if (await tourStudioBoot()) return;
-  const p = PLACE_BY_ID.get(hid) || PLACE_BY_ID.get(new URLSearchParams(location.search).get('place')) || PLACE_BY_ID.get(DEFAULT_PLACE) || PLACES[0];
+  const p = PLACE_BY_ID.get(hid) || (hid === 'course' ? PLACE_BY_ID.get(crsDecode(hv)?.place) : null) || PLACE_BY_ID.get(new URLSearchParams(location.search).get('place')) || PLACE_BY_ID.get(DEFAULT_PLACE) || PLACES[0];
   const kind = VEHICLE_KINDS.includes(hv) ? hv : hid && PLACE_BY_ID.get(hid) ? suggestVehicle(p) : 'drone';
   await loadPlace(p, kind);
   tourIndex(); setTimeout(loadCatalogueX, 1200);
   if (hid === 'school' || hid === 'lab') schBoot(hv, hid);
+  if (hid === 'course') crsBoot(hv);
+  if (hv === 'fly' && PLACE_BY_ID.get(hid) === p) crsOpen(h3 || '');
   if (hv === 'tour' && PLACE_BY_ID.get(hid) === p) startTour(p, h3 || '', { autoplay: false });
   if (hid === 'route' && hv) startRoute(hv, h3 || 'window', { autoplay: false });
   if (globalThis.AERO_PWA && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -3019,7 +3023,7 @@ const TOUR_ICON = { history: '◷', culture: '❖', nature: '❦', geography: '�
 const tourEase = u => u * u * (3 - 2 * u);
 /* The researched scripts are written in Traditional Chinese and English. Readers of Simplified Chinese get the Chinese text converted
    with a table that covers every character the scripts use (tools/t2s_map.json; the build reports a character it does not know). */
-const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝滷卤鑑鉴瀏浏鈕钮瀧泷槳桨遲迟","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
+const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝滷卤鑑鉴瀏浏鈕钮瀧泷槳桨遲迟刪删皺皱崑昆","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
 function tourHans(s) {
   if (!s) return s;
   if (!tourHansMap) { const M = tourHansMap = new Map(), P = TOUR_T2S.p; for (let i = 0; i < P.length; i += 2) M.set(P[i], P[i + 1]); for (const o of [TOUR_T2S.w, TOUR_T2S.ph]) for (const [k, v] of Object.entries(o)) M.set(k, v); tourHansRe = new RegExp([...Object.keys(TOUR_T2S.ph), '[\\u3400-\\u9fff]'].join('|'), 'g'); }
@@ -3284,6 +3288,7 @@ function tourApply(R, s, u, dt, cut) {
   const terr = s.raw?.cam ? tourGnd : tourTerr;   // a camera inside a stadium follows the play: the stands' roofs from the map do not lift it
   for (const k of [0, 0.015, 0.03, 0.05]) { const q = k ? tourPose(s, Math.min(1, u + k), R.tmp) : o; need = Math.max(need, terr(q.x, q.z)); }
   const want = Math.max(o.y + s.lift, need + clr); R.y = cut ? want : R.y + (want - R.y) * (1 - Math.exp(-dt * (s.raw?.cam ? 12 : 4))); R.y = Math.max(R.y, terr(o.x, o.z) + clr * 0.5);
+  { const w = VEC.waterAt(o.x, o.z); if (w && w.cls !== 'ocean' && w.level > 0.6) R.y = Math.max(R.y, w.level + 0.35 + Math.max(1.5, Math.min(clr * 0.5, 6))); }   // 12-21: 49 田貫湖 — the lake's sheet stands up to 19 m over the elevation data's lake; a camera 15 m over that ground was under the sheet and the picture was the under-water teal for 38 s
   let yaw = o.yaw, pitch = o.pitch;
   if (o.look) { const hd = Math.hypot(o.tx - o.x, o.tz - o.z), g = Math.atan2(o.ty - R.y, Math.max(1, hd)) * deg; yaw = bearingTo(o.x, o.z, o.tx, o.tz); pitch = s.pitch != null && !s.raw?.cam ? clamp(g, s.pitch - 14, s.pitch + 14) : g; }
   camera.position.set(o.x, R.y, o.z); camera.rotation.set(clamp(pitch, -89.5, 30) * rad, -yaw * rad, 0, 'YXZ');
@@ -3669,12 +3674,13 @@ async function tourAutoSet(p) {
 /* ---------- the tour list inside the story card ---------- */
 function tourRow(p, tr, curated) {
   const m = curated ? tourMedia(p.id, tr.id) : null, mr = curated ? tourMedia(p.id, tr.id, 'real') : null;
-  return `<div class="trow"><i>${TOUR_ICON[tr.theme] || '◎'}</i><div><b>${esc(tourTxt(tr.title))}</b><span>${esc(t('tour.theme.' + tr.theme))} · ${tr.dur ? tourClock(tr.dur) : '5:00'}${tr.tagline ? ' · ' + esc(tourTxt(tr.tagline)) : ''}</span></div><span class="tbtns">${mr ? `<button class="btn sm" data-video="${esc(tr.id)}" data-kind="real">▣ ${esc(t('tour.videoReal'))}</button>` : ''}${m ? `<button class="btn sm" data-video="${esc(tr.id)}">▣ ${esc(t('tour.video'))}</button>` : ''}<button class="btn sm primary" data-tour="${esc(tr.id)}">▶ ${esc(t('tour.live'))}</button></span></div>`;
+  return `<div class="trow"><i>${TOUR_ICON[tr.theme] || '◎'}</i><div><b>${esc(tourTxt(tr.title))}</b><span>${esc(t('tour.theme.' + tr.theme))} · ${tr.dur ? tourClock(tr.dur) : '5:00'}${tr.tagline ? ' · ' + esc(tourTxt(tr.tagline)) : ''}</span></div><span class="tbtns">${mr ? `<button class="btn sm" data-video="${esc(tr.id)}" data-kind="real">▣ ${esc(t('tour.videoReal'))}</button>` : ''}${m ? `<button class="btn sm" data-video="${esc(tr.id)}">▣ ${esc(t('tour.video'))}</button>` : ''}${tr.route ? '' : `<button class="btn sm" data-crs="${esc(tr.id)}">🕹 ${esc(crsTx('自己飛', 'Fly it'))}</button>`}<button class="btn sm primary" data-tour="${esc(tr.id)}">▶ ${esc(t('tour.live'))}</button></span></div>`;
 }
 async function renderStoryTours(P) {
   const el = $('#stTours'); if (!el) return; const alive = () => $('#stTours') === el && APP.place === P && !$('#card').hidden;
   el.innerHTML = `<h4>${esc(t('tour.title'))} <small class="mut">${esc(t('tour.lead'))}</small></h4><div id="tvid"></div><div id="tlistC"></div><div id="tlistA"><p class="mut small">${esc(t('tour.autoWait'))}</p></div><p class="mut small" id="tnote"></p>`;
   el.onclick = e => {
+    const cb = e.target.closest('[data-crs]'); if (cb) { AUDIO.start(); crsOpen(cb.dataset.crs); return; }
     const b = e.target.closest('[data-tour]'); if (b) { AUDIO.start(); startTour(P, b.dataset.tour); return; }
     const vb = e.target.closest('[data-video]'); if (vb) { const m = tourMedia(P.id, vb.dataset.video, vb.dataset.kind), box = $('#tvid'); if (!m) return; box.innerHTML = m.yt ? `<iframe src="https://www.youtube-nocookie.com/embed/${esc(m.yt)}?autoplay=1&rel=0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="video"></iframe>` : `<video src="${esc(m.src)}" controls autoplay playsinline preload="metadata"></video>`; box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   };
@@ -6524,7 +6530,7 @@ function imgBlank(im) {
    95th percentile + 0.5 m, at most 12 m above the middle — which leaves 0–14 % above the water (3–7 % on most tiles; checked with the AWS
    terrain tiles and the OSM outlines of those four lakes). Rivers: up to the 90th percentile inside, at most 5 m above the outline level.
    Neighbouring tiles of one lake share the higher level where their outlines meet (lakeShare), so the tile edges no longer step. */
-function lakeLevel(cls, rings, hs) {
+function lakeLevel(cls, rings, hs, tb) {
   const p30 = hs[Math.floor(hs.length * 0.3)] ?? 0, river = cls === 'river' || cls === 'canal';
   try {
     const outer = rings[0]; let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -6534,10 +6540,19 @@ function lakeLevel(cls, rings, hs) {
       if (!pointInRing(x, z, outer)) continue; let hole = false; for (let k = 1; k < rings.length && !hole; k++) hole = pointInRing(x, z, rings[k]); if (hole) continue;
       const y = DEM.heightAt(x, z); if (y > -500) ins.push(y);                                  // far below is a hole in the elevation data
     }
-    if (ins.length < 6) return p30;
+    if (ins.length < 6) return river && hs.length > 3 && hs[Math.floor((hs.length - 1) * 0.9)] - hs[Math.floor((hs.length - 1) * 0.1)] > 2.5 ? 0 : p30;
     ins.sort((a, b) => a - b); const q = f => ins[Math.min(ins.length - 1, Math.floor(f * (ins.length - 1)))];
-    if (river) return Math.max(p30, Math.min(q(0.9) + 0.3, p30 + 5));
-    const med = q(0.5); return Math.max(med + 1.0, Math.min(q(0.95) + 0.5, med + 12));   // +1 m: the lake surface in the elevation data wavers by about a metre from tile to tile (12-04)
+    /* 12-21: 154 高屏溪 and 48 馬拉河. A river's bed falls and, where it is braided, rolls: inside the outlines of the 高屏溪 the ground spans 4–8 m
+       in one 2.25 km tile (the Mara 4–11 m). A level sheet near the top of that stood 5–9 m over the bed as a flat blue plate, cut straight where
+       two tiles' levels differed. Where the ground inside a river's outline is not level (more than 2.5 m between its 10th and 90th percentile)
+       there is no sheet: the satellite picture shows the river, its channels, bars and bridges. A river whose bed is level keeps its sheet. */
+    const rough = q(0.9) - q(0.1);
+    if (river) return rough > 2.5 ? 0 : Math.max(p30, Math.min(q(0.9) + 0.3, p30 + 5));
+    const med = q(0.5);
+    /* 12-21: a pond smaller than 6 ha that lies wholly inside one tile, on ground that is not level in the elevation data (154: a 1 ha pond
+       whose ground spans 13–21 m), stood as a slab on its low side (the parallelogram at 5:03). It gets no sheet either. */
+    if (tb && ins.length * st * st < 60000 && Math.max(rough, q(0.95) - med) > 3 && !outer.some(([x, z]) => x <= tb.X0 + 1 || x >= tb.X1 - 1 || z <= tb.Z0 + 1 || z >= tb.Z1 - 1)) return 0;
+    return Math.max(med + 1.0, Math.min(q(0.95) + 0.5, med + 12));   // +1 m: the lake surface in the elevation data wavers by about a metre from tile to tile (12-04)
   } catch { return p30; }
 }
 /* one level for the pieces of a lake in neighbouring tiles (12-20): where a tile's water outline lies along the tile's edge, the level is
@@ -6546,7 +6561,7 @@ function lakeLevel(cls, rings, hs) {
 const LAKE_EDGE = new Map();
 function lakeShare(level, cls, rings, b, t) {
   try {
-    if (cls === 'ocean' || !t || !b || !(level > 0.6)) return level;
+    if (cls === 'ocean' || cls === 'river' || cls === 'canal' || !t || !b || !(level > 0.6)) return level;
     const cr = lakeClip(rings, b); if (!cr) return level;   // the vector tile's outline runs along its buffer, a little outside the square: use the outline cut to the square
     const eps = Math.max(0.5, (b.X1 - b.X0) * 1e-4), keys = [], outer = [...cr[0], cr[0][0]], W = b.X1 - b.X0, H = b.Z1 - b.Z0, river = cls === 'river' || cls === 'canal';
     const add = (k, f) => { const i = Math.max(0, Math.min(63, Math.floor(f * 64))); keys.push(k + ':' + i); };
@@ -6567,6 +6582,39 @@ function lakeShare(level, cls, rings, b, t) {
     if (LAKE_EDGE.size > 20000) LAKE_EDGE.clear();
     return best;
   } catch { return level; }
+}
+/* 12-21: 151 西湖. Inside a lake's outline 2–14 % of the elevation data stands above the lake's level (trees and banks beside a causeway or
+   an island, a hill's foot: in the West Lake up to 15 m above it). That ground came through the sheet with the satellite picture of the lake,
+   dark water, as black slabs beside the causeways and black rings round the islands. Over such ground the water now has small patches that
+   lie on the ground, 0.6 m above it: 12 m cells whose middle is inside the outline, where the ground is no more than 5 m above the sheet
+   (found on a 24 m grid, so a lake costs a few thousand height look-ups). Where the ground is below the level the patch is level with the sheet. */
+function lakeBumps(rings, b, level, WP) {
+  try {
+    const outer = rings[0], top = level + 0.35; let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (const [x, z] of outer) { if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z; }
+    minX = Math.max(minX, b.X0); maxX = Math.min(maxX, b.X1); minZ = Math.max(minZ, b.Z0); maxZ = Math.min(maxZ, b.Z1);
+    if (!(maxX - minX > 2) || !(maxZ - minZ > 2)) return 0;
+    const S = 24, nx = Math.ceil((maxX - minX) / S), nz = Math.ceil((maxZ - minZ) / S), W1 = nx + 1, H = new Float32Array(W1 * (nz + 1));
+    const hAt = (x, z) => DEM.heightAt(Math.min(x, maxX), Math.min(z, maxZ));
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) H[j * W1 + i] = hAt(minX + i * S, minZ + j * S);
+    const rows = new Map();                                                 // where the outline crosses a row of cells' middles (even–odd over all rings, so islands are holes)
+    const cross = z => { let a = rows.get(z); if (!a) { a = []; for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const zi = r[i][1], zj = r[j][1]; if ((zi > z) !== (zj > z)) a.push((r[j][0] - r[i][0]) * (z - zi) / (zj - zi) + r[i][0]); } rows.set(z, a); } return a; };
+    const inside = (x, z) => { const a = cross(z); let n = 0; for (let i = 0; i < a.length; i++) if (a[i] < x) n++; return (n & 1) === 1; };
+    const up = y => Math.max(top, y + 0.6); let n = 0;
+    for (let j = 0; j < nz && n < 40000; j++) for (let i = 0; i < nx; i++) {
+      const a = H[j * W1 + i], c = H[j * W1 + i + 1], d = H[(j + 1) * W1 + i], e = H[(j + 1) * W1 + i + 1];
+      if (Math.max(a, c, d, e) <= top - 1) continue;                       // level water here: the sheet covers it
+      const x0 = minX + i * S, z0 = minZ + j * S, xm = x0 + S / 2, zm = z0 + S / 2, x1 = x0 + S, z1 = z0 + S;
+      const g = [a, hAt(xm, z0), c, hAt(x0, zm), hAt(xm, zm), hAt(x1, zm), d, hAt(xm, z1), e], X = [x0, xm, x1], Z = [z0, zm, z1];
+      for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) {
+        const p = g[v * 3 + u], q = g[v * 3 + u + 1], r = g[(v + 1) * 3 + u], s = g[(v + 1) * 3 + u + 1];
+        const mx = Math.max(p, q, r, s); if (mx <= top - 0.3 || mx > top + 5) continue;   // more than 5 m above the lake is a bank or a hill's foot with trees: the picture there is the shore, and water would be painted up the slope (田貫湖: 30 m)
+        const xa = X[u], xb = Math.min(X[u + 1], maxX), za = Z[v], zb = Math.min(Z[v + 1], maxZ); if (!(xb > xa) || !(zb > za) || !inside((xa + xb) / 2, (za + zb) / 2)) continue;
+        WP.push(xa, up(p), za, xa, up(r), zb, xb, up(q), za, xb, up(q), za, xa, up(r), zb, xb, up(s), zb); n++;
+      }
+    }
+    return n;
+  } catch { return 0; }
 }
 /* the lake's outline cut to the tile's square (Sutherland–Hodgman); islands wholly inside stay holes, others are left out (the island's
    ground stands above the water anyway). Rings come back open (no repeated first point); null when nothing is left. */
@@ -7485,6 +7533,7 @@ function schUiOpen() {
   el.innerHTML = `<header><h3>${esc(t('sch.title'))}</h3><button class="btn sm" data-x="close" aria-label="${esc(t('btn.close'))}">×</button></header>
     <p class="mut small">${esc(t('sch.intro'))}</p>
     <div class="row"><button class="btn sm primary" data-x="lab">${esc(labZh('飛行實驗室'))} · Flight Lab <kbd>L</kbd></button><span class="mut small">${esc(labZh('控制理論、飛控晶片、感測融合、電池與航時：有出處的數值實驗，中英文字與口白'))} · Control, processors, estimation, batteries and endurance: sourced experiments, in Chinese and English, read aloud</span></div>
+    <div class="row"><button class="btn sm primary" data-x="crs">${esc(labZh('路線挑戰'))} · Route courses</button><span class="mut small">${esc(labZh('把這個景點導覽影片的鏡頭路線變成空中的光圈自己飛，或錄一條自己的路線分享給別人'))} · Fly a film's camera route through rings in the air, or record a route of your own and share it</span></div>
     <h4>${esc(t('sch.h.type'))}</h4>${schSeg('schType', [['cam', t('sch.type.cam')], ['fpv', t('sch.type.fpv')], ['rc', t('sch.type.rc')]], schHave())}
     <div id="schFpvBox"><div class="row"><span class="mut small">${esc(t('sch.h.fpvMode'))}</span>${schSeg('schFpvMode', FPV_MODES.map(m => [m, t('sch.mode.' + m)]), SCH.fpvMode)}</div>
       <div class="row"><span class="mut small">${esc(t('sch.h.rates'))}</span>${schSeg('schRates', Object.keys(SCH_RATES).map(k => [k, t('sch.rates.' + k)]), SCH.rates)}</div>
@@ -7522,6 +7571,7 @@ SCH_UI.sheet.addEventListener('click', async e => {
   if (b.dataset.p) { const p = PLACE_BY_ID.get(b.dataset.p); schUiClose(); if (p) loadPlace(p, 'drone'); return; }
   if (x === 'close') schUiClose();
   else if (x === 'lab') { schUiClose(); labOpen(); }
+  else if (x === 'crs') { schUiClose(); crsOpen(); }
   else if (x === 'cal') { schUiClose(); schCalOpen(); }
   else if (x === 'calClear') { SCH.rc = null; schSave(); schUiOpen(); }
   else if (x === 'los') { schUiClose(); APP.cam = 'los'; camSmooth.init = false; toast(t('btn.camera') + ': ' + t('cam.los'), 1600); }
@@ -7554,7 +7604,7 @@ function schHudTick(dt) {
   }
   const c = U.sticks, show = SCH.sticks && APP.started && !APP.paused && !!SCH.last; if (c.hidden === show) c.hidden = !show;
   if (show) schSticksDraw(c, SCH.last);
-  labHudTick();
+  labHudTick(); crsFrame(dt);
 }
 function schSticksDraw(c, s) {
   const g = c.getContext('2d'), m = SCH.stickMode, sw = m === 1 || m === 3, Lx = m >= 3 ? s.rol : s.yaw, Ly = sw ? s.pit : s.thr, Rx = m >= 3 ? s.yaw : s.rol, Ry = sw ? s.thr : s.pit;
@@ -7581,13 +7631,14 @@ function schHudEnd(L) {
   if (L.loss != null) li.push(t('sch.r.loss', { m: Math.round(L.loss) }));
   if (L.bestLap != null) li.push(t('sch.r.lap', { t: L.bestLap.toFixed(2) }) + (L.top ? ' · ' + t('sch.r.top', { l: L.top.map(x => x.toFixed(2)).join(' / ') }) : ''));
   if (L.S?.miss) li.push(t('sch.r.miss', { n: L.S.miss }));
+  if (L.lines) li.push(...L.lines);
   const i = SCH_L.indexOf(d), next = SCH_L[i + 1] && SCH_L[i + 1].group === d.group ? SCH_L[i + 1] : null;
   const big = d.timed && L.time != null ? L.time.toFixed(2) + ' s' : t('sch.score', { n: L.score });
   el.dataset.end = '1';
   el.innerHTML = `<b>${esc(t('sch.l.' + d.id))}${ex ? ' · ' + esc(t('sch.examTag')) : ''}</b><span class="big ${L.pass ? 'ok' : 'bad'}">${esc(big)}</span>
     <span class="${L.pass ? 'ok' : 'bad'}">${esc(t(L.pass ? (ex ? 'sch.passExam' : 'sch.pass') : (ex ? 'sch.failExam' : 'sch.fail')))}${L.isBest ? ' · ' + esc(t('sch.newBest')) : ''} · ${schClock(L.t)}</span>
     <ul>${li.map(x => `<li>${esc(x)}</li>`).join('')}</ul><canvas id="schPlot" width="230" height="170"></canvas>
-    <div class="row"><button class="btn sm primary" data-h="retry">${esc(t('sch.again'))}</button>${next ? `<button class="btn sm" data-h="next" data-id="${esc(next.id)}">${esc(t('sch.next'))}</button>` : ''}<button class="btn sm" data-h="list">${esc(t('sch.list'))}</button><button class="btn sm" data-h="quit">${esc(t('btn.close'))}</button></div>`;
+    <div class="row"><button class="btn sm primary" data-h="retry">${esc(t('sch.again'))}</button>${next ? `<button class="btn sm" data-h="next" data-id="${esc(next.id)}">${esc(t('sch.next'))}</button>` : ''}${d.buttons?.(L) || ''}<button class="btn sm" data-h="list">${esc(t('sch.list'))}</button><button class="btn sm" data-h="quit">${esc(t('btn.close'))}</button></div>`;
   schPlot($('#schPlot'), L);
 }
 function schPlot(c, L) {
@@ -7602,7 +7653,7 @@ function schPlot(c, L) {
 }
 SCH_UI.hud.addEventListener('click', e => {
   const b = e.target.closest('button[data-h]'); if (!b) return; const h = b.dataset.h, L = SCH.lesson, id = L?.def.id;
-  if (h === 'retry' && id) schLessonStart(id); else if (h === 'next') schLessonStart(b.dataset.id); else if (h === 'list') { schLessonEnd(true); schUiOpen(); } else schLessonEnd(!!L?.done);
+  if (h === 'retry' && id) schLessonStart(id); else if (h === 'next') schLessonStart(b.dataset.id); else if (h === 'crs') crsHud(b.dataset.a); else if (h === 'list') { schLessonEnd(true); id === 'course' ? crsOpen() : schUiOpen(); } else schLessonEnd(!!L?.done);
 });
 
 /* ---------- radio calibration ---------- */
@@ -7943,5 +7994,285 @@ function labHudTick(force) {
   el.textContent = `${L.V.toFixed(1)} V · ${L.I.toFixed(1)} A · ${L.P.toFixed(0)} W · ${L.c.toFixed(1)} C · SoC ${(L.soc * 100).toFixed(0)}% · ${L.m.toFixed(2)} kg · ${LAB.c.loop / 1000} kHz`;
 }
 
-window.__AERO = { SCH, SCH_L, SCH_UI, FpvPhysics, RcPlanePhysics, schLessonStart, schLessonEnd, schLessonTick, schUiOpen, schUiClose, schSetType, schFault, schRth, schCourt, schCalOpen, schCalTick, schCalNext, schStereo, schLoc, schW, schPut, LAB, LAB_UI, LAB_TEXT, LabAxis, labOpen, labStep, labBode, labEst, labDischarge, labCurve, labFly, labSay, get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
+/* ======================= v7 · route courses: a film's route, or your own, flown by hand through rings (2026-12-21) =======================
+   A course is a line of rings in the air. Two kinds:
+     · a film's route: the camera path of a guided tour of this place, shot by shot (tourPlan + tourPose), cut into legs where the
+       film cuts far away; a leg is about a dozen rings and a kilometre or two, flown against the clock;
+     · your own: while you fly, a ring is left every 90 m and at every turn; the route is kept in this browser and can be
+       passed on as a link (#course/<code>: the place, a name and the rings as whole metres from the place's origin).
+   A run is a lesson of the flight school (group 'course', not listed among the lessons): the aircraft is put in the air 45 m short
+   of the first ring, a countdown, then rings front to back; a ring passed outside its rim counts as missed (8 points each). The
+   best time of a leg is kept per aircraft, and the best run flies along as a ghost until the page closes.
+   Positions are [x, y, z] in the place's local frame (metres; y above sea level as the elevation model has it). Rings never sit
+   lower than 6 m above the ground or a roof as it is known when the leg starts.                                                   */
+const CRS_KEY = 'aero7:courses', CRS_R = 7;
+const CRS = { mine: [], best: {}, ghost: {}, tours: new Map(), cur: null, rec: null, view: null, n: 0 };
+try { const s = JSON.parse(LS.get(CRS_KEY) || '{}'); if (Array.isArray(s.mine)) CRS.mine = s.mine.filter(crsValid).slice(-60); if (s.best && typeof s.best === 'object') CRS.best = s.best; } catch { }
+const crsSave = () => LS.set(CRS_KEY, JSON.stringify({ mine: CRS.mine, best: CRS.best }));
+const crsTx = (zh, en) => isZh() ? labZh(zh) : en;
+const crsD = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const crsLen = P => { let l = 0; for (let i = 1; i < P.length; i++) l += crsD(P[i], P[i - 1]); return l; };
+const crsMix = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+function crsValid(M) { return !!M && typeof M.id === 'string' && typeof M.place === 'string' && Array.isArray(M.pts) && M.pts.length >= 3 && M.pts.length <= 60 && M.pts.every(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)); }
+const crsOfMine = M => ({ id: M.id, name: M.name || '', place: M.place, r: M.r || CRS_R, legs: [{ pts: M.pts, names: [], len: crsLen(M.pts) }] });
+/* points every `step` metres along a line, its two ends included */
+function crsEvery(P, step) {
+  const out = [P[0]]; let need = step;
+  for (let i = 1; i < P.length; i++) {
+    let a = P[i - 1]; const b = P[i]; let d = crsD(a, b);
+    while (d >= need && d > 0) { a = crsMix(a, b, need / d); out.push(a); d -= need; need = step; }
+    need -= d;
+  }
+  const e = P[P.length - 1]; if (out.length < 2 || crsD(out[out.length - 1], e) > step * 0.45) out.push(e); else out[out.length - 1] = e;
+  return out;
+}
+
+/* ---------- a film's route as legs of rings ---------- */
+function crsLegs(plan) {
+  const o = {}, legs = []; let leg = null, last = null;
+  const flush = () => { if (leg && leg.pts.length >= 3) legs.push(leg); leg = null; };
+  for (const s of plan.shots) {
+    if (s.full || s.raw?.play || s.raw?.cam || s.move === 'pan') continue;         // a whole-picture photo, a match camera, a turn on the spot: no path to fly
+    const raw = []; try { for (let k = 0; k <= 32; k++) { tourPose(s, k / 32, o); if (!(Number.isFinite(o.x) && Number.isFinite(o.y) && Number.isFinite(o.z))) throw 0; raw.push([o.x, o.y, o.z]); } } catch { continue; }
+    const len = crsLen(raw); if (len < 60) continue;
+    let pts = crsEvery(raw, Math.max(clamp(len / 4, 50, 170), len / 12));              // about four rings a shot, 50–170 m apart, never more than a dozen
+    const jump = last ? crsD(last, pts[0]) : 0;
+    if (leg && (jump > 700 || leg.pts.length + pts.length > 14)) { flush(); last = null; }   // the film cuts far away, or the leg is full: a new leg
+    if (!leg) leg = { pts: [], names: [] };
+    else if (jump > 240) { const m = Math.ceil(jump / 200) - 1; for (let i = 1; i <= m; i++) leg.pts.push(crsMix(last, pts[0], i / (m + 1))); }   // a cut nearby: rings across the gap
+    else if (jump < 30) pts = pts.slice(1);
+    leg.pts.push(...pts); last = leg.pts[leg.pts.length - 1];
+    const A = s.A, nm = A && A.k !== '_c' ? (isZh() ? A.zh || A.en : A.en || A.zh) || '' : ''; if (nm && !leg.names.includes(nm) && leg.names.length < 3) leg.names.push(nm);
+  }
+  flush();
+  for (const L of legs) { for (const p of L.pts) { p[1] = Math.max(p[1], tourTerr(p[0], p[2]) + 8); for (let i = 0; i < 3; i++) p[i] = Math.round(p[i] * 10) / 10; } L.len = crsLen(L.pts); }
+  return legs;
+}
+async function crsCourseOfTour(P, set, tour) {
+  const key = P.id + ':' + tour.id; if (CRS.tours.has(key)) return CRS.tours.get(key);
+  if (tour.route) return null; const plan = tourPlan(set, tour, P); let legs = crsLegs(plan);
+  // the heights of the subjects and of the rings: where no terrain tile is in memory yet, fetch one and lay the route again
+  const seen = new Set(), jobs = [], want = (x, z) => {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return; const [gx, gy] = localToTile(x, z, 13), tx = Math.floor(gx), ty = Math.floor(gy), k = tx + '/' + ty; if (seen.has(k) || seen.size >= 36) return; seen.add(k);
+    const [hx, hy] = localToTile(x, z, 14); if (!DEM.cache.get(DEM.key(13, tx, ty)) && !DEM.cache.get(DEM.key(14, Math.floor(hx), Math.floor(hy)))) jobs.push(DEM.prefetch(x, z, 13, 0)); };
+  for (const s of plan.shots) for (const q of [s.A, s.B, ...(s.path || [])]) if (q) want(q.x, q.z);
+  for (const L of legs) for (const p of L.pts) want(p[0], p[2]);
+  if (jobs.length) { await Promise.race([Promise.allSettled(jobs), sleep(9000)]); for (const s of plan.shots) s.poly = null; legs = crsLegs(plan); }
+  const C = { id: 't:' + key, name: tourTxt(tour.title), nameEn: tourTxtEn(tour.title), place: P.id, r: CRS_R, legs }; CRS.tours.set(key, C); return C;
+}
+
+/* ---------- a run ---------- */
+const _cz = new THREE.Vector3(0, 0, 1), _cv = new THREE.Vector3();
+function crsRing(F, p, n, r) {
+  const m = new THREE.Mesh(new THREE.TorusGeometry(r, Math.max(0.14, r * 0.04), 8, 44), new THREE.MeshBasicMaterial({ color: SCH_C.off, fog: false }));
+  m.position.set(p[0], p[1], p[2]); m.quaternion.setFromUnitVectors(_cz, _cv.set(n[0], n[1], n[2])); m.frustumCulled = false; F.g.add(m);
+  const G = { x: p[0], y: p[1], z: p[2], n, r, obj: m }; F.gates.push(G); return G;
+}
+/* through the ring between two positions, front to back? 1 inside the rim, -1 past it (within twelve radii), 0 not yet */
+function crsPass(G, a, b) {
+  const n = G.n, s0 = (a.x - G.x) * n[0] + (a.y - G.y) * n[1] + (a.z - G.z) * n[2], s1 = (b.x - G.x) * n[0] + (b.y - G.y) * n[1] + (b.z - G.z) * n[2]; if (!(s0 < 0 && s1 >= 0)) return 0;
+  const k = s0 / (s0 - s1), d = Math.hypot(lerp(a.x, b.x, k) - G.x, lerp(a.y, b.y, k) - G.y, lerp(a.z, b.z, k) - G.z);
+  return d <= G.r + 0.4 ? 1 : d <= G.r * 12 ? -1 : 0;
+}
+function crsPaint(S, G) {
+  G.forEach((x, i) => { x.obj.visible = i >= S.g; x.obj.material.color.set(i === S.g ? SCH_C.next : i === S.g + 1 ? SCH_C.ok : SCH_C.off); });
+  const g = G[S.g], m = S.mark; if (m) { m.visible = !!g; if (g) m.position.set(g.x, g.y, g.z); }
+}
+/* the next ring's marker: a small diamond that keeps its size on the screen and shows through hills, so a far ring can be found */
+function crsMark() {
+  if (CRS.markTex) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: CRS.markTex, depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true, fog: false })); s.scale.setScalar(0.045); s.renderOrder = 9; return s; }
+  const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.translate(32, 32); q.rotate(Math.PI / 4); q.strokeStyle = SCH_C.next; q.lineWidth = 7; q.strokeRect(-15, -15, 30, 30); q.fillStyle = 'rgba(240,200,121,.25)'; q.fillRect(-15, -15, 30, 30);
+  const tx = CRS.markTex = new THREE.CanvasTexture(c), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tx, depthTest: false, depthWrite: false, sizeAttenuation: false, transparent: true, fog: false })); s.scale.setScalar(0.045); s.renderOrder = 9; return s;
+}
+function crsWords(C, leg) {
+  const many = C && C.legs.length > 1, en = C ? (C.nameEn || C.name || 'Route') + (many ? ` · leg ${leg + 1}/${C.legs.length}` : '') : 'Route course', zh = C ? (C.name || '路線') + (many ? `・第 ${leg + 1}/${C.legs.length} 段` : '') : '路線挑戰';
+  I18N.en['sch.l.course'] = en; if (isZh()) I18N.dict['sch.l.course'] = labZh(zh); else if (I18N.dict !== I18N.en) delete I18N.dict['sch.l.course'];
+}
+function crsStart(C, leg = 0) {
+  if (!C || !C.legs?.[leg] || TOUR.on || APP.state !== 'sim') return false; if (CREW.def && CREW.phase !== 'idle') { toast(t('sch.crewBusy'), 3500); return false; }
+  crsRecStop(false); crsWords(C, leg); CRS.cur = { C, leg }; closeOverlays(); schLessonStart('course'); return true;
+}
+function crsRun(L, dt, p, v) {
+  const S = L.S, G = SCH.field.gates, n = G.length, pos = v.pos;
+  if (S.cd > 0) {
+    S.cd -= dt; const c = Math.ceil(S.cd); L.msg = crsTx(`${c} 秒後開始：依序穿過黃色光圈`, `Starts in ${c} s: through the yellow ring, then the next`); L.info = ''; S.prev.copy(pos);
+    if (S.cd <= 0) S.t0 = L.t; return false;
+  }
+  const tm = L.t - S.t0; let g = G[S.g]; const r = crsPass(g, S.prev, pos);
+  if (r) {
+    if (r < 0) { S.miss++; toast(crsTx('沒有穿過光圈，算漏一個', 'Outside the ring: one missed'), 1800); }
+    S.g++; g = G[S.g];
+    if (g) { const y = Math.max(g.y, tourTerr(g.x, g.z) + 6); if (y > g.y + 0.5) { g.y = y; g.obj.position.y = y; } }      // nearer now, the ground under the ring is known better
+    crsPaint(S, G);
+  }
+  S.prev.copy(pos);
+  S.rT += dt; if (S.rT > 1 / 15 && S.rec.length < 42000) { S.rT = 0; S.rec.push(tm, pos.x, pos.y, pos.z, v.heading, v.pitch || 0, v.roll || 0); }
+  const gh = S.ghost; if (gh) { const a = gh.d, N = a.length / 7; while (gh.i < N - 1 && a[(gh.i + 1) * 7] <= tm) gh.i++; const i = gh.i; gh.obj.visible = i < N - 1; gh.obj.position.set(a[i * 7 + 1], a[i * 7 + 2], a[i * 7 + 3]); gh.obj.quaternion.setFromEuler(_se1.set(a[i * 7 + 5], a[i * 7 + 4], a[i * 7 + 6], 'YXZ')); }
+  if (S.g >= n) { L.time = tm; return true; }
+  const dh = Math.hypot(g.x - pos.x, g.z - pos.z), rel = (((bearingTo(pos.x, pos.z, g.x, g.z) + v.heading * deg) % 360) + 360) % 360, ar = '↑↗→↘↓↙←↖'[Math.round(rel / 45) % 8], dy = g.y - pos.y;
+  L.msg = crsTx(`光圈 ${S.g + 1}/${n}　${ar} ${fmtDist(dh)}・${dy >= 0 ? '高' : '低'} ${Math.abs(dy).toFixed(0)} m`, `Ring ${S.g + 1}/${n}  ${ar} ${fmtDist(dh)} · ${Math.abs(dy).toFixed(0)} m ${dy >= 0 ? 'up' : 'down'}`);
+  L.info = tm.toFixed(1) + ' s' + (S.miss ? ' · ' + crsTx(`漏 ${S.miss} 個`, `${S.miss} missed`) : ''); L.prog = S.g / n; return false;
+}
+schDef('course', 'course', { timed: true, air: true,
+  field(L) {
+    const cur = CRS.cur, F = schFieldNew(); if (!cur) return;
+    const C = cur.C, P = C.legs[cur.leg].pts.map(p => [p[0], Math.max(p[1], tourTerr(p[0], p[2]) + 6), p[2]]), n = P.length, r = C.r || CRS_R;
+    const dir = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = crsD(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l]; };
+    P.forEach((p, i) => crsRing(F, p, dir(i), r));
+    const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints(P.map(p => new THREE.Vector3(p[0], p[1], p[2]))), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, fog: false })); ln.frustumCulled = false; F.g.add(ln);
+    // the aircraft waits 45 m short of the first ring, on the line of the first two, its nose toward the ring
+    const d0 = dir(0), hl = Math.hypot(d0[0], d0[2]), ux = hl > 0.05 ? d0[0] / hl : -Math.sin(F.h), uz = hl > 0.05 ? d0[2] / hl : -Math.cos(F.h), sx = P[0][0] - ux * 45, sz = P[0][2] - uz * 45, q = schLoc({ x: sx, y: 0, z: sz });
+    schPut(q.u, q.v, Math.max(6, P[0][1] - ENV.groundAt(sx, sz)), schWrap(F.h - Math.atan2(-ux, -uz)) * deg);
+    const v = APP.veh, key = C.id + '|' + cur.leg + '|' + (v.sub || 'cam'), gd = CRS.ghost[key]; let ghost = null;
+    if (gd) { const o = droneModel(); o.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = 0.35; m.material.depthWrite = false; } }); if (v.sub === 'fpv') o.scale.setScalar(0.6); F.g.add(o); ghost = { d: gd, obj: o, i: 0 }; }
+    const mark = crsMark(); F.g.add(mark);
+    L.S = { C, leg: cur.leg, key, n, len: crsLen(P), cd: 3, g: 0, miss: 0, rec: [], rT: 0, prev: v.pos.clone(), ghost, mark }; crsPaint(L.S, F.gates);
+  },
+  steps: () => CRS.cur ? [{ k: 'fn', fn: crsRun }] : [],
+  result(L) {
+    const S = L.S; if (!S || L.time == null) return; L.score = Math.max(0, 100 - 8 * S.miss);
+    const b = CRS.best[S.key], tm = +L.time.toFixed(2); if (b == null) delete SCH.best.course; else SCH.best.course = b;      // the school's own "new best" then compares with this leg's time
+    L.lines = [crsTx(`${S.n} 個光圈・全長 ${fmtDist(S.len)}`, `${S.n} rings · ${fmtDist(S.len)}`)]; if (b != null) L.lines.push(crsTx(`之前最佳 ${b.toFixed(2)} 秒`, `Best before: ${b.toFixed(2)} s`));
+    if (L.score >= 70 && (b == null || tm < b)) { CRS.best[S.key] = tm; CRS.ghost[S.key] = S.rec; crsSave(); }
+  },
+  buttons(L) { const S = L.S; return S && S.C.legs[S.leg + 1] ? `<button class="btn sm" data-h="crs" data-a="next">${esc(crsTx('下一段', 'Next leg'))}</button>` : ''; } });
+function crsHud(a) { const c = CRS.cur; if (a === 'next' && c && c.C.legs[c.leg + 1]) crsStart(c.C, c.leg + 1); }
+
+/* ---------- your own route: rings left behind as you fly ---------- */
+function crsRecStart() {
+  if (TOUR.on || APP.state !== 'sim' || !APP.veh) return false; schLessonEnd(true); closeOverlays(); crsRecStop(false);
+  if (APP.kind !== 'drone') { toast(crsTx('請先換成無人機再錄路線', 'Switch to a drone to record a route'), 3500); return false; }
+  const g = new THREE.Group(); scene.add(g); CRS.rec = { place: APP.place, pts: [], len: 0, dir: null, g };
+  APP.started = true; APP.paused = false; $('#startOverlay').hidden = true; updateDock();
+  const el = CRS_UI.rec; el.hidden = false; el.innerHTML = `<i>●</i><span id="crsRecT"></span><button class="btn sm primary" data-r="done">${esc(crsTx('完成', 'Done'))}</button><button class="btn sm" data-r="cancel">${esc(crsTx('取消', 'Cancel'))}</button>`; crsRecHud();
+  toast(crsTx('開始錄路線：照你想要的路線飛，系統每隔一段距離和每個轉彎放一個光圈；飛完按「完成」', 'Recording: fly the route you want. A ring is left every stretch and at every turn; press Done at the end'), 7000); return true;
+}
+function crsRecHud() { const R = CRS.rec, e = $('#crsRecT'); if (R && e) e.textContent = crsTx(`錄製路線・${R.pts.length} 個光圈・${fmtDist(R.len)}`, `Recording · ${R.pts.length} rings · ${fmtDist(R.len)}`); }
+function crsRecAdd(R, pos, d) {
+  const p = [Math.round(pos.x * 10) / 10, Math.round(pos.y * 10) / 10, Math.round(pos.z * 10) / 10], last = R.pts[R.pts.length - 1]; if (last) R.len += crsD(p, last); R.pts.push(p); R.dir = d;
+  const m = new THREE.Mesh(new THREE.TorusGeometry(CRS_R, 0.28, 8, 36), new THREE.MeshBasicMaterial({ color: SCH_C.next, fog: false, transparent: true, opacity: 0.8 })); m.position.set(p[0], p[1], p[2]); m.quaternion.setFromUnitVectors(_cz, _cv.set(d[0], d[1], d[2])); m.frustumCulled = false; R.g.add(m);
+}
+function crsFrame() {
+  const R = CRS.rec; if (!R) return; const v = APP.veh;
+  if (!v || APP.place !== R.place || TOUR.on || APP.kind !== 'drone') { crsRecStop(false); return; }
+  if (!APP.paused && !v.landed && !v.crashed) {
+    const sp = v.vel.length(), last = R.pts[R.pts.length - 1];
+    if (sp > 1.5) {
+      const d = [v.vel.x / sp, v.vel.y / sp, v.vel.z / sp];
+      if (!last) crsRecAdd(R, v.pos, d);
+      else { const dist = crsD([v.pos.x, v.pos.y, v.pos.z], last), turn = Math.acos(clamp(d[0] * R.dir[0] + d[1] * R.dir[1] + d[2] * R.dir[2], -1, 1)) * deg; if (dist >= 90 || (dist >= 35 && turn > 32)) crsRecAdd(R, v.pos, d); }
+      if (R.pts.length >= 40) { crsRecStop(true); return; }
+    }
+  }
+  if (++CRS.n % 10 === 0) crsRecHud();
+}
+function crsRecStop(save) {
+  const R = CRS.rec; if (!R) return null; const v = APP.veh;
+  if (save && v && R.pts.length && R.pts.length < 40) { const last = R.pts[R.pts.length - 1]; if (crsD([v.pos.x, v.pos.y, v.pos.z], last) >= 25) crsRecAdd(R, v.pos, R.dir); }      // where you stopped is the last ring
+  CRS.rec = null; scene.remove(R.g); R.g.traverse(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); }); CRS_UI.rec.hidden = true;
+  if (!save) return null;
+  if (R.pts.length < 3) { toast(crsTx('路線太短：至少要三個光圈（大約一百公尺以上）', 'Too short: a route needs three rings or more (about 100 m)'), 4500); return null; }
+  const n = CRS.mine.filter(m => m.place === R.place.id).length + 1, M = { id: 'm' + Date.now().toString(36), name: `${placeName(R.place)} ${n}`.slice(0, 40), place: R.place.id, r: CRS_R, pts: R.pts, made: new Date().toISOString().slice(0, 10) };
+  CRS.mine.push(M); if (CRS.mine.length > 60) CRS.mine.shift(); crsSave();
+  toast(crsTx(`路線已存在這個瀏覽器：${R.pts.length} 個光圈、${fmtDist(R.len)}`, `Route kept in this browser: ${R.pts.length} rings, ${fmtDist(R.len)}`), 4500); crsOpen(); return M;
+}
+
+/* ---------- a route as a link: [1, place, name, ring radius, whole-metre steps from ring to ring] in base64url ---------- */
+function crsEncode(M) {
+  const q = []; let px = 0, py = 0, pz = 0; for (const p of M.pts) { const x = Math.round(p[0]), y = Math.round(p[1]), z = Math.round(p[2]); q.push(x - px, y - py, z - pz); px = x; py = y; pz = z; }
+  const u = new TextEncoder().encode(JSON.stringify([1, M.place, M.name || '', M.r || CRS_R, q])); let s = ''; for (const c of u) s += String.fromCharCode(c);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+/* what comes in from an address is somebody else's text: only the expected shape and sizes pass, and the name is shown as text */
+function crsDecode(code) {
+  try {
+    if (typeof code !== 'string' || code.length < 12 || code.length > 4000) return null;
+    const b = atob(code.replace(/-/g, '+').replace(/_/g, '/')), a = JSON.parse(new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))));
+    if (!Array.isArray(a) || a[0] !== 1 || typeof a[1] !== 'string' || typeof a[2] !== 'string' || !Array.isArray(a[4]) || a[4].length % 3 || a[4].length < 9 || a[4].length > 180 || !a[4].every(Number.isInteger)) return null;
+    const pts = []; let x = 0, y = 0, z = 0; for (let i = 0; i < a[4].length; i += 3) { x += a[4][i]; y += a[4][i + 1]; z += a[4][i + 2]; pts.push([x, y, z]); }
+    if (pts.some(p => Math.abs(p[0]) > 60000 || Math.abs(p[2]) > 60000 || p[1] < -500 || p[1] > 12000)) return null;
+    let h = 0; for (let i = 0; i < code.length; i++) h = (h * 31 + code.charCodeAt(i)) >>> 0;
+    return { id: 's' + h.toString(36), name: a[2].slice(0, 40), place: a[1].slice(0, 80), r: clamp(+a[3] || CRS_R, 3, 20), pts, shared: true };
+  } catch { return null; }
+}
+const crsLink = M => location.origin + location.pathname + location.search + '#course/' + crsEncode(M);
+async function crsBoot(code) {
+  const M = crsDecode(code); if (!M) { toast(crsTx('這個路線連結讀不出來', 'This route link cannot be read'), 4500); return false; }
+  let P = PLACE_BY_ID.get(M.place); if (!P && M.place.startsWith('wd-')) { try { await loadCatalogueX(); } catch { } P = PLACE_BY_ID.get(M.place); }
+  if (!P) { toast(crsTx('找不到這條路線所在的景點', 'The place of this route was not found'), 4500); return false; }
+  if (APP.place !== P || APP.state !== 'sim') await loadPlace(P, 'drone');
+  if (!CRS.mine.some(m => m.id === M.id)) { CRS.mine.push(M); if (CRS.mine.length > 60) CRS.mine.shift(); crsSave(); }
+  return crsStart(crsOfMine(M), 0);
+}
+
+/* ---------- the page ---------- */
+{ const st = document.createElement('style'); st.textContent = `#crsSheet{position:absolute;inset:max(10px,3%);max-width:780px;margin:0 auto;overflow:auto;padding:12px 16px 20px;background:var(--glass2);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:16px;z-index:24;user-select:text}
+#crsSheet[hidden],#crsRec[hidden]{display:none}#crsSheet header{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c1317;z-index:3}#crsSheet h3{margin:0}#crsSheet h4{margin:16px 0 4px;color:var(--brass)}
+#crsSheet .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}#crsSheet .trow .tbtns{align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:58%}#crsSheet .crslegs{margin:0 0 8px 16px}
+#crsSheet input.crsname{background:transparent;border:0;border-bottom:1px solid var(--line);color:inherit;font:600 13.5px/1.5 system-ui,sans-serif;width:100%;padding:1px 0}#crsSheet input.crslink{width:100%;box-sizing:border-box;font:12px ui-monospace,Menlo,monospace;background:rgba(0,0,0,.3);color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;margin:2px 0 8px}
+#crsRec{position:absolute;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 84px);transform:translateX(-50%);padding:6px 12px;display:flex;gap:10px;align-items:center;font-size:13px;z-index:8;white-space:nowrap;max-width:94%}#crsRec i{color:var(--alert);font-style:normal}
+#stTours .trow .tbtns{flex-wrap:wrap;justify-content:flex-end;max-width:58%}body[data-tour] #crsSheet,body[data-tour] #crsRec{display:none!important}`; document.head.appendChild(st); }
+const CRS_UI = { el: schEl('crsSheet'), rec: schEl('crsRec', 'glass') };
+function crsOpen(tourId) {
+  if (TOUR.on || APP.state !== 'sim') return; if (CREW.def && CREW.phase !== 'idle') { toast(t('sch.crewBusy'), 3500); return; }
+  closeOverlays(); crsWords(); CRS_UI.el.hidden = false; if (APP.started && !APP.paused) { APP.paused = true; APP.pausedBySheet = true; updateDock(); }
+  crsRender(typeof tourId === 'string' && tourId ? tourId : null);
+}
+const crsBestOf = (C, i) => { const b = CRS.best[C.id + '|' + i + '|' + (APP.veh?.sub || 'cam')]; return b == null ? '' : crsTx(`・最佳 ${b.toFixed(2)} 秒`, ` · best ${b.toFixed(2)} s`); };
+function crsLegRows(C, key) {
+  if (!C || !C.legs.length) return `<p class="mut small">${esc(crsTx('這部影片的鏡頭幾乎都在原地轉，沒有可以飛的路線。', 'The camera of this film hardly travels: there is no route to fly.'))}</p>`;
+  return C.legs.map((L, i) => `<div class="trow"><div><b>${esc(crsTx(`第 ${i + 1} 段`, `Leg ${i + 1}`))}${L.names.length ? '　' + esc(L.names.join(' → ')) : ''}</b><span>${esc(crsTx(`${L.pts.length} 個光圈・${fmtDist(L.len)}`, `${L.pts.length} rings · ${fmtDist(L.len)}`) + crsBestOf(C, i))}</span></div><span class="tbtns"><button class="btn sm primary" data-fly="${esc(key)}" data-i="${i}">🕹 ${esc(crsTx('飛這一段', 'Fly this leg'))}</button></span></div>`).join('');
+}
+async function crsRender(openId) {
+  const el = CRS_UI.el, P = APP.place, V = CRS.view = { P, tours: new Map(), auto: false }, alive = () => CRS.view === V && !el.hidden;
+  const mine = CRS.mine.filter(m => m.place === P.id);
+  el.innerHTML = `<header><h3>${esc(crsTx('路線挑戰', 'Route courses'))} · ${esc(isZh() ? 'Route courses' : labZh('路線挑戰'))}</h3><button class="btn sm" data-x="close" aria-label="close">×</button></header>
+    <p class="small">${esc(labZh('把導覽影片的鏡頭路線變成空中的一串光圈，自己操控飛過去；或者錄一條自己的路線，把連結傳給別人飛。光圈要從正面穿過，漏一個扣 8 分；每一段各自計時，最佳的一次會變成半透明的影子機陪你飛。影片的鏡頭常常飛在 120 公尺以上，這裡是模擬；實際飛行請遵守當地的高度限制。'))}</p>
+    <p class="mut small">Fly the camera route of a guided tour as a line of rings in the air, or record a route of your own and pass its link on. Rings are flown front to back; a missed ring costs 8 points. Each leg has its own clock, and your best run flies along as a ghost. Film cameras often fly above 120 m: this is a simulation; in real flight keep to the local height limit.</p>
+    <h4>${esc(labZh('我的路線'))} · My routes · ${esc(placeName(P))}</h4>
+    ${mine.length ? mine.map(M => `<div class="trow"><div><input class="crsname" data-id="${esc(M.id)}" value="${esc(M.name || '')}" maxlength="40" aria-label="name"><span>${esc(crsTx(`${M.pts.length} 個光圈・${fmtDist(crsLen(M.pts))}`, `${M.pts.length} rings · ${fmtDist(crsLen(M.pts))}`) + crsBestOf(M, 0) + (M.shared ? crsTx('・別人分享的', ' · shared with you') : ''))}</span></div><span class="tbtns"><button class="btn sm primary" data-mfly="${esc(M.id)}">🕹 ${esc(crsTx('飛', 'Fly'))}</button><button class="btn sm" data-share="${esc(M.id)}">${esc(crsTx('分享連結', 'Share link'))}</button><button class="btn sm" data-del="${esc(M.id)}">${esc(crsTx('刪除', 'Delete'))}</button></span></div><div data-linkbox="${esc(M.id)}"></div>`).join('') : `<p class="mut small">${esc(crsTx('這個景點還沒有你錄的路線。', 'No route of yours at this place yet.'))}</p>`}
+    <div class="row"><button class="btn sm primary" data-x="rec">● ${esc(crsTx('錄一條新路線', 'Record a new route'))}</button><span class="mut small">${esc(labZh('按下後自己飛一段，每 90 公尺和每個轉彎會留下一個光圈，最多 40 個；按「完成」存檔'))} · Fly a stretch; a ring is left every 90 m and at every turn, forty at most; Done keeps it</span></div>
+    <h4>${esc(labZh('導覽影片的路線'))} · Film routes here</h4><div id="crsTours"><p class="mut small">${esc(crsTx('讀取這個景點的導覽…', 'Reading the tours of this place…'))}</p></div>`;
+  const row = (tr, auto) => `<div class="trow"><i>${TOUR_ICON[tr.theme] || '◎'}</i><div><b>${esc(tourTxt(tr.title))}</b><span>${esc(t('tour.theme.' + tr.theme))}${auto ? ' · ' + esc(t('tour.autoHead')) : ''}</span></div><span class="tbtns"><button class="btn sm" data-legs="${esc(tr.id)}">${esc(crsTx('看分段', 'Show legs'))}</button></span></div><div class="crslegs" data-for="${esc(tr.id)}"></div>`;
+  const set = await tourSetOf(P).catch(() => null); if (!alive()) return;
+  const cur = set ? set.tours.filter(tr => !tr.route) : []; for (const tr of cur) V.tours.set(tr.id, { set, tr });
+  const box = $('#crsTours', el); box.innerHTML = cur.map(tr => row(tr, false)).join('') + `<div id="crsAuto"><div class="row"><button class="btn sm" data-x="auto">${esc(crsTx('再加上自動導覽的路線', 'Add the automatic tours'))}</button><span class="mut small">${esc(crsTx('每個景點都有，由地形與百科資料排出來', 'every place has them, laid out from the terrain and the encyclopedia'))}</span></div></div>`;
+  if (openId && !V.tours.has(openId)) await crsAuto(V);
+  else if (!cur.length) crsAuto(V);
+  if (openId && alive()) { const b = $(`[data-legs="${CSS.escape(openId)}"]`, el); if (b) { await crsShowLegs(V, openId); b.scrollIntoView({ block: 'nearest' }); } }
+}
+async function crsAuto(V) {
+  const el = CRS_UI.el, box = $('#crsAuto', el); if (!box || V.auto) return; V.auto = true; box.innerHTML = `<p class="mut small">${esc(t('tour.autoWait'))}</p>`;
+  let auto = null; try { auto = await tourAutoSet(V.P); } catch { }
+  if (CRS.view !== V || el.hidden) return; const list = auto ? auto.tours.filter(tr => !tr.route && !V.tours.has(tr.id)) : []; for (const tr of list) V.tours.set(tr.id, { set: auto, tr });
+  box.innerHTML = list.length ? list.map(tr => `<div class="trow"><i>${TOUR_ICON[tr.theme] || '◎'}</i><div><b>${esc(tourTxt(tr.title))}</b><span>${esc(t('tour.theme.' + tr.theme))} · ${esc(t('tour.autoHead'))}</span></div><span class="tbtns"><button class="btn sm" data-legs="${esc(tr.id)}">${esc(crsTx('看分段', 'Show legs'))}</button></span></div><div class="crslegs" data-for="${esc(tr.id)}"></div>`).join('') : `<p class="mut small">${esc(crsTx('這個景點沒有自動導覽。', 'No automatic tours at this place.'))}</p>`;
+}
+async function crsShowLegs(V, id) {
+  const el = CRS_UI.el, box = $(`.crslegs[data-for="${CSS.escape(id)}"]`, el), e = V.tours.get(id); if (!box || !e) return;
+  box.innerHTML = `<p class="mut small">${esc(crsTx('排路線中…', 'Laying out the route…'))}</p>`; let C = null; try { C = await crsCourseOfTour(V.P, e.set, e.tr); } catch { }
+  if (CRS.view !== V || el.hidden) return; e.C = C; box.innerHTML = crsLegRows(C, id);
+}
+CRS_UI.el.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, V = CRS.view, el = CRS_UI.el; AUDIO.start();
+  if (d.x === 'close') { closeOverlays(); return; }
+  if (d.x === 'rec') { crsRecStart(); return; }
+  if (d.x === 'auto') { if (V) crsAuto(V); return; }
+  if (d.legs) { if (V) crsShowLegs(V, d.legs); return; }
+  if (d.fly != null) { const C = V?.tours.get(d.fly)?.C; if (C) crsStart(C, +d.i || 0); return; }
+  const M = CRS.mine.find(m => m.id === (d.mfly || d.share || d.del)); if (!M) return;
+  if (d.mfly) { crsStart(crsOfMine(M), 0); return; }
+  if (d.share) {
+    const link = crsLink(M), box = $(`[data-linkbox="${CSS.escape(M.id)}"]`, el); if (box) { box.innerHTML = `<input class="crslink" readonly value="${esc(link)}" aria-label="link">`; const i = $('input', box); i.focus(); i.select(); }
+    try { await navigator.clipboard.writeText(link); toast(crsTx('連結已複製：貼給別人，對方打開就能飛這條路線', 'Link copied: whoever opens it can fly this route'), 4000); } catch { toast(crsTx('請複製下面這一行連結', 'Copy the link in the box below'), 4000); }
+    return;
+  }
+  if (d.del) {
+    if (!d.sure) { b.dataset.sure = '1'; b.textContent = crsTx('確定刪除？', 'Delete for good?'); return; }
+    CRS.mine = CRS.mine.filter(m => m !== M); for (const k of Object.keys(CRS.best)) if (k.startsWith(M.id + '|')) delete CRS.best[k]; crsSave(); crsRender();
+  }
+});
+CRS_UI.el.addEventListener('change', e => { const i = e.target; if (!i.classList?.contains('crsname')) return; const M = CRS.mine.find(m => m.id === i.dataset.id); if (M) { M.name = i.value.trim().slice(0, 40) || M.name; crsSave(); } });
+CRS_UI.rec.addEventListener('click', e => { const b = e.target.closest('button[data-r]'); if (b) crsRecStop(b.dataset.r === 'done'); });
+
+window.__AERO = { CRS, CRS_UI, crsStart, crsOpen, crsLegs, crsCourseOfTour, crsRecStart, crsRecStop, crsEncode, crsDecode, crsBoot, crsOfMine, crsRender, crsFrame, crsLink, closeOverlays, SCH, SCH_L, SCH_UI, FpvPhysics, RcPlanePhysics, schLessonStart, schLessonEnd, schLessonTick, schUiOpen, schUiClose, schSetType, schFault, schRth, schCourt, schCalOpen, schCalTick, schCalNext, schStereo, schLoc, schW, schPut, LAB, LAB_UI, LAB_TEXT, LabAxis, labOpen, labStep, labBode, labEst, labDischarge, labCurve, labFly, labSay, get camera() { return camera; }, get scene() { return scene; }, get TERRAIN_U() { return TERRAIN_U; }, THREE, DRAMA, dramaWhen, ROUTE, startRoute, routeSetOf, routeIndex, routeTrk, routeAt, routePlan, TOUR, CATX, SCORE, THUD, thudPaint, thudSat, thudKit, thudTopoMix, tourPaint, LONG, longPhotosReady, longPaint, longImg, photoFullPaint, photoFullA, CWA, cwaLoad, cwaPaint, cwaWants, CLDCARD, cloudLoad, cloudSrc, cloudCredit, thudTopoOf, THUD_SRC, tourCredits, tourKicker, fetchJSON, sleep, startTour, tourExit, tourPlay, tourSeek, tourAutoSet, tourSetOf, tourPlan, tourPose, tourChunks, loadCatalogueX, catxAdd, PLACES, PLACE_BY_ID, APP, SET, TERRAIN, VEC, DEM, ENV, MIS, AM, WX, WAVES, GEO, POST, TREES, BUOYS, I18N, MISSIONS, TUT, loadPlace, spawn, setTimePreset, applyWeather, startAeroAt, t, camSmooth, refineSunTime, updateAeroMission, aeroMissionAction, updateCamera, readInput, loadMissions, CREW, startCrew, crewScore, amP };
 boot();
