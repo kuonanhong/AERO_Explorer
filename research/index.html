@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#163638">
+<title>飛行研究室 · Flight Research</title>
+<link rel="stylesheet" href="./lab.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/build/three.module.js"}}</script>
+</head>
+<body data-site="aero">
+<header><div class="shell top">
+ <a href="../index.html" class="brand"><svg viewBox="0 0 56 44" width="47" height="42" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M4 34 28 6 52 34 28 24Z M5 41 28 32 51 41"/><circle fill="#fb9d66" stroke="none" cx="28" cy="17" r="3"/></svg><span id="brand"></span></a>
+ <nav><a href="../index.html" data-t="返回主站|Home"></a><a id="fpv" href="../fpv/index.html" data-t="FPV 訓練|FPV practice"></a><div class="segment"><button data-lang="zh">繁中</button><button data-lang="en">English</button></div></nav>
+</div></header>
+<main class="shell">
+ <div class="head"><div><span class="eyebrow">FLIGHT SCIENCE　/　01–03</span><h1 data-t="飛行研究室|Flight research lab"></h1></div>
+ <div id="tabs" class="segment"><button data-page="explore"><small>01</small><span data-t="地形探索|Survey"></span></button><button data-page="control"><small>02</small><span data-t="飛控晶片|Control"></span></button><button data-page="energy"><small>03</small><span data-t="電池續航|Energy"></span></button></div></div>
+ <div id="failure" role="alert">載入模型中…　Loading models…</div>
+ <div class="bench">
+  <div class="workspace">
+   <section class="monitor">
+    <div class="titlebar"><b id="figure"></b><select id="view"></select></div>
+    <div class="screen">
+     <canvas id="map"></canvas><canvas id="plot" hidden></canvas>
+     <div class="bug" id="bug"></div><div id="live"></div>
+    </div>
+    <div class="playbar"><button id="play" aria-label="Play">▶</button><span id="elapsed"></span><input id="time" type="range" min="0" step="any" value="0" max="1"><span id="duration"></span><select id="rate"></select></div>
+   </section>
+   <div id="metrics"></div>
+   <div class="guide"><div class="row"><b data-t="語音導讀|Audio guide"></b><div class="speech"><button id="speakZh" lang="zh-Hant">◖)) 中文</button><button id="speakEn" lang="en">◖)) English</button><select id="voiceRate"><option value=".8">0.8×</option><option value="1" selected>1×</option><option value="1.2">1.2×</option></select><button id="stop" disabled data-t="停止|Stop"></button></div></div>
+    <p id="caption" aria-live="polite"></p><small id="voiceState"></small>
+    <details><summary data-t="閱讀雙語講稿|Bilingual transcript"></summary><div id="transcript"></div></details>
+   </div>
+  </div>
+  <aside>
+   <div class="row"><h2 data-t="實驗條件|Inputs"></h2><button id="reset" data-t="全部重設|Reset all"></button></div>
+   <div id="inputs"></div><div id="advice"></div>
+   <button class="primary" id="pin" data-t="固定本次數據作為對照|Pin as baseline"></button>
+   <div id="changes"></div>
+   <div class="more"><a id="simLink" target="_blank" rel="noopener" data-t="飛行實驗室 ↗|Flight Lab ↗"></a>
+    <a id="schoolLink" target="_blank" rel="noopener" data-t="飛行學校 ↗|Flight school ↗"></a>
+    <small data-t="進入模擬器體驗操控。模擬器使用獨立參數與模型。|Try the flight controls. The simulator uses separate settings and models."></small>
+   </div>
+  </aside>
+ </div>
+ <section class="analysis">
+  <div class="row"><h2 data-t="實驗紀錄|Experiment log"></h2>
+   <div class="actions"><button id="copy" data-t="複製設定連結|Copy setup link"></button><button id="csv" data-t="時間序列 ↓ CSV|Time series ↓ CSV"></button><button id="json" data-t="完整實驗 ↓ JSON|Full run ↓ JSON"></button></div>
+  </div>
+  <div id="notice" role="status"></div>
+  <div class="row"><h3 data-t="單一變因比較|One-factor sweep"></h3><select id="variable"></select></div>
+  <div class="scroll"><table id="sweep"></table></div>
+  <div id="baseline"></div>
+  <div id="variation" hidden>
+   <div class="row"><h3 data-t="蒙地卡羅續航分析|Monte Carlo endurance study"></h3><button id="ensemble" data-t="執行 100 組情境|Run 100 scenarios"></button></div>
+   <p data-t="固定任務時間和隨機種子。逆風 ±2 m/s、氣溫 ±5 °C、酬載 ±0.1 kg（最低 0 kg），分別從均勻分布抽樣。達標比例只描述這組假設。結果會加入 JSON 與雙語導讀。|Fixed duration and seed. Independent uniform offsets for headwind ±2 m/s, air temperature ±5 °C and payload ±0.1 kg (floor 0 kg). The fraction applies only to these assumptions. Results appear in JSON and both narrated guides."></p>
+   <div id="outcome" role="status"></div>
+  </div>
+  <details><summary data-t="模型、假設與資料來源|Models, assumptions & references"></summary><div id="methods"></div></details>
+ </section>
+ <footer><p data-t="虛構地形與教學模型。結果不可用於實機調校、電池選型或放飛決策。|Synthetic terrain and educational models. Do not use these outputs to tune aircraft, select hardware or authorize flights."></p><a href="../learning/index.html" data-t="教材與應用 ↗|Course materials ↗"></a></footer>
+</main>
+<script type="module" src="./lab.js"></script>
+</body></html>

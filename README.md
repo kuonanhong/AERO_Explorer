@@ -2,6 +2,38 @@
 
 網站：https://kuonanhong.github.io/AERO_Explorer/ ・ 原始碼：https://github.com/kuonanhong/AERO_Explorer
 
+## 飛行研究室 · Flight research lab
+
+[地形探索](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=explore&lang=zh) · [飛控晶片](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=control&lang=zh) · [電池續航](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=energy&lang=zh) · [English lab](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=explore&lang=en)
+
+在同一頁切換三個實驗。探索航線依照相機參數規劃，橫向誤差帶取自滾轉估測誤差，回放截止時間取自電池模型。切換中英文介面後仍可獨立選擇中文或英文口白。語音使用瀏覽器可用的合成語音，缺少語音時提供逐句字幕及雙語講稿。
+
+1. [運算負載實驗](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=control&hz=2000&work=100&chip=f405&lang=zh)固定每次 10 萬個時脈週期及每秒 2,000 次請求，觀察漏取樣率。換另一款晶片，再比較安定時間與均方根誤差。
+2. [航測與低壓截止](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=explore&pattern=grid&packKg=1.5&lang=zh)先固定對照組，再將電池改為 [0.4 kg](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=explore&pattern=grid&packKg=0.4&lang=zh)。預設鋰離子情境的覆蓋率從 100% 降到約 65.5%。觀察負載電壓與剩餘電量的差異。
+3. [交叉航線](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=explore&pattern=cross&lang=zh)比較相同質量的三種電池組。155、205、340 Wh/kg 為假設值。原廠電芯比能量不直接代表整組電池性能。
+4. 在地形或電池實驗執行 100 組蒙地卡羅情境，以固定種子抽樣風速、氣溫及酬載，觀察可用時間第 10、50、90 百分位數及達標組數。這是條件式敏感度分析，不能推算實機成功率。
+5. 點選下方比較表中的條件可重新計算。對照組留在本機。分享連結帶有輸入參數，CSV 提供取樣資料或曝光清單，JSON 包含配置、時間序列、比較表與雙語講稿。資料來源及模型假設可在研究室下方展開。
+
+Use the three tabs to explore survey coverage, processor load and battery endurance. Select a narration language independently of the interface. Speech uses the browser's available voices with timed captions as fallback. Pin a baseline and change one variable at a time. For an uncertainty study, run 100 reproducible weather and payload scenarios. The resulting fractions are conditional on assumed distributions. Export the run as CSV or JSON, or share the input settings with a link. The [low-voltage example](https://kuonanhong.github.io/AERO_Explorer/research/index.html?lab=explore&pattern=grid&packKg=0.4&lang=en) demonstrates why a mission can end before charge reaches 20%.
+
+本研究室採虛構地形、單軸控制模型及等速平飛的能源估算。沒有執行飛控韌體或連接實機。請勿以結果作實機決策。
+
+The terrain is synthetic. The roll model is single-axis and energy assumes steady level flight. No flight firmware or physical hardware is involved. The estimates are for education only.
+
+Run the tests with `node --test research/*.test.mjs` from the repository root. Serve the repository root over HTTP to open `research/index.html`.
+
+## FPV 飛行訓練場
+
+[進入穿門競速](https://kuonanhong.github.io/AERO_Explorer/fpv/index.html?mode=race) · [基礎訓練](https://kuonanhong.github.io/AERO_Explorer/fpv/index.html?mode=training) · [教室連線說明](fpv/classroom.md)
+
+依序通過亮起的門。完成一趟後，下一趟可以追著自己的最佳航跡練習。
+
+- 用 ↑ ↓ 升降、← → 轉向、W / S 前後、A / D 側移。C 切換視角、M 切換輔助（競速時鎖定）、P 暫停。手機可用雙搖桿。相容的 USB 手把可在「操作設定」校正。
+- 六項任務包含基礎訓練、自由飛行、穿門競速、無人機足球、模擬考核與救災演練。足球為單人對電腦。競速、自由飛行與救災可建立多人房間，跨裝置須啟動教室主機。
+- 「成績與排行」提供本機歷程、航跡重播與匯出。兩站分開儲存，清除網站資料前請先匯出。理論教室支援錯題複習與自訂題庫。
+- 場景、飛行反應、CAAC 風格科目與評分均為自製教學模擬。實際考試請查主管機關最新規定。雙眼分割畫面沒有頭戴裝置追蹤功能。
+- 在專案根目錄執行 `node --test fpv/flight.test.mjs` 可驗證飛行與計分規則。執行 `node fpv/classroom.mjs` 可在本機啟動訓練場。兩者使用 Node.js 20 以上版本。
+
 ## v7 新增了什麼
 - **導覽影片（每部 5 分鐘）**：每個景點的「景點故事」（鍵盤 **B**，或起始畫面的「▶ 導覽影片」）最上方列出導覽。
   按「播放」後，模擬器依腳本在**真實地形、衛星影像、OpenStreetMap 建物、當地太陽／月亮／季節／天氣**上自動運鏡（環繞、拉升揭示、飛越、俯視、推近、橫移…），
