@@ -156,8 +156,6 @@ async function setLang(lang) {
   if (globalThis.AERO_CREW) { const ce = await loadCrewDict('en'), cl = lang === 'en' ? ce : await loadCrewDict(lang); for (const [k, v] of Object.entries(ce)) if (k[0] !== '_') I18N.en[k] = v; for (const [k, v] of Object.entries(cl)) if (k[0] !== '_') I18N.dict[k] = v; }
   const dir = I18N.dict._dir || 'ltr'; document.documentElement.lang = lang; document.documentElement.dir = dir; document.documentElement.dataset.dir = dir;
   applyI18n(document); document.title = t('app.title'); catxNames();
-  const science = document.getElementById('scienceEntry');
-  if (science) science.href = 'research/index.html?lang=' + (lang.startsWith('zh') ? 'zh' : 'en');
 }
 function applyI18n(root) {
   for (const el of $$('[data-i18n]', root)) el.textContent = t(el.dataset.i18n);
@@ -2197,9 +2195,6 @@ async function renderMissionsSheet() {
   const here = APP.place ? placeName(APP.place) : '';
   s.innerHTML = `<header><h3>${esc(t('mis.title'))}</h3><button class="x" data-close aria-label="${esc(t('btn.close'))}">×</button></header>
     <p><a class="btn sm" href="${esc(LEARNING_HOME)}" target="_blank" rel="noopener">${isZh() ? '教材與應用練習' : 'Learning resources & exercises'} ↗</a></p>
-    <div class="row"><a class="btn sm" href="fpv/index.html?mode=race" target="_blank" rel="noopener">${isZh()?'FPV 穿門與足球':'FPV races & drone soccer'} ↗</a>
-    <a class="btn sm" href="fpv/index.html?mode=exam" target="_blank" rel="noopener">${isZh()?'分科考核':'Flight drills'} ↗</a>
-    <a class="btn sm" href="fpv/index.html?mode=rescue" target="_blank" rel="noopener">${isZh()?'救災六軸':'Rescue hexacopter'} ↗</a></div>
     <h4>${esc(t('mis.here', { place: here }))}</h4>
     <div class="chips"><button class="res chip" data-q="free"><b>${esc(t('mis.free'))}</b><span>${esc(t('mis.freeD'))}</span></button><button class="res chip" data-q="photos"><b>${esc(t('mis.photos'))}</b><span>${esc(t('mis.photosHint'))}</span></button><button class="res chip" data-q="gates"><b>${esc(t('mis.gates'))}</b><span>${esc(t('mis.gatesD'))}</span></button></div>
     <h4>${esc(t('mis.aero'))}</h4>
@@ -2940,9 +2935,6 @@ function renderTutor(s) {
   const pv = TUT.provider, cloud = !!CLOUD[pv], local = pv === 'qwen' || pv === 'smol', crew = pv === 'crew';
   s.innerHTML = `<header><h3>${esc(t('tut.title'))}</h3><button class="x" data-close aria-label="${esc(t('btn.close'))}">×</button></header>
     <p><a class="btn sm" href="${esc(LEARNING_HOME)}" target="_blank" rel="noopener">${isZh() ? '教材、Drone Map 與練習' : 'Materials, Drone Map & exercises'} ↗</a></p>
-    <p><a class="btn sm" href="research/index.html?lab=control&amp;lang=${isZh()?'zh':'en'}" target="_blank" rel="noopener">${isZh()?'比較飛控晶片':'Compare flight controllers'} ↗</a>
-    <a class="btn sm" href="research/index.html?lab=energy&amp;lang=${isZh()?'zh':'en'}" target="_blank" rel="noopener">${isZh()?'電池續航實驗':'Battery experiment'} ↗</a></p>
-    <p><a class="btn sm" href="fpv/index.html?panel=theory" target="_blank" rel="noopener">${isZh()?'FPV 理論教室與錯題回練':'FPV study & review'} ↗</a></p>
     <label class="row"><span>${esc(t('tut.provider'))}</span><select id="tProv">${[...(globalThis.AERO_CREW ? [['crew', 'crew.ai']] : []), ['faq', 'tut.faq'], ['qwen', 'tut.localQwen'], ['smol', 'tut.localSmol'], ['claude', 'tut.claude'], ['openai', 'tut.openai'], ['gemini', 'tut.gemini']].map(([k, l]) => opt(k, t(l), pv)).join('')}</select></label>
     ${cloud ? `<div class="row"><input id="tKey" type="password" autocomplete="off" spellcheck="false" placeholder="${esc(t('tut.key'))}" value="${esc(tutKey(pv))}"><input id="tModel" type="text" spellcheck="false" placeholder="${esc(t('tut.model'))}" value="${esc(tutModel(pv))}"><a class="btn sm" href="${CLOUD[pv].url}" target="_blank" rel="noopener">${esc(t('tut.getKey'))}</a></div>` : ''}
     ${local || (crew && CREW.embedded) ? `<div class="row"><button class="btn sm" id="tLoad">${esc((crew ? CREW_COACH.state === 'ready' : TUT.loadedModel === pv) ? t('tut.ready') : t('tut.load'))}</button><span id="tProg" class="mut"></span></div>` : ''}
@@ -7937,11 +7929,6 @@ function labRender() {
   const zf = /^zh/.test(I18N.lang), pz = T.zh.map(p => `<p>${esc(labZh(p))}</p>`).join(''), pe = T.en.map(p => `<p>${esc(p)}</p>`).join('');
   el.innerHTML = `<header><h3>${zf ? esc(labZh('飛行實驗室')) + ' · Flight Lab' : 'Flight Lab · ' + esc(labZh('飛行實驗室'))}</h3><button class="btn sm" data-x="close" aria-label="close">×</button></header>
     <div class="seg" id="labTabs">${LAB_TABS.map(([k, z, e]) => `<button data-tab="${k}" aria-pressed="${k === tb}">${esc(labZh(z))} <small>${e}</small></button>`).join('')}</div>
-    <div class="row">
-      <a class="btn sm" href="research/index.html?lab=${tb === 'batt' || tb === 'endu' ? 'energy' : 'control'}&amp;lang=${zf ? 'zh' : 'en'}" target="_blank" rel="noopener">${zf ? esc(labZh('進階參數比較')) : 'Compare parameters'} ↗</a>
-      <a class="btn sm" href="research/index.html?lab=explore&amp;lang=${zf ? 'zh' : 'en'}" target="_blank" rel="noopener">${zf ? esc(labZh('航測與蒙地卡羅續航分析')) : 'Survey and Monte Carlo study'} ↗</a>
-      <small class="mut">${zf ? esc(labZh('研究室採用獨立的模型與參數。')) : 'The research lab uses independent models and settings.'}</small>
-    </div>
     <div class="ltxt">${zf ? pz + `<div class="len">${pe}</div>` : pe + `<div class="len">${pz}</div>`}${T.fx.map(x => `<code>${esc(x)}</code>`).join('')}</div>
     <div class="row"><button class="btn sm" data-say="zh">▶ ${esc(labZh('中文口白'))}</button><button class="btn sm" data-say="en">▶ English narration</button><button class="btn sm" data-say="stop">■</button>
       <button class="btn sm" data-x="fly" aria-pressed="${LAB.fly}">${esc(labZh('套用到飛行'))} · Apply to flight</button></div>
