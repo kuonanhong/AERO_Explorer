@@ -209,8 +209,127 @@ const compassWord = deg => t('dir.' + COMPASS8[Math.round(((deg % 360) + 360) % 
 
 /* ======================= DEM (Terrarium) + chunked LOD terrain with satellite imagery ======================= */
 const DEM_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
-const IMG_URL = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+/* [south, north, west, east, release, its date, from zoom]: inside a box the picture of an older release of Esri World Imagery is drawn (Wayback), because the newest one has clouds
+   or hard edges there. The edges of a box lie on tile borders where the two pictures look alike. A tile that does not come is taken from the newest release. */
+const IMG_OLD = [[22.350, 22.958, 120.586, 120.652, 29260, '2020-12-16', 16], [22.350, 22.958, 120.498, 121.020, 27982, '2025-04-24', 12],
+  [38.152, 38.300, 128.200, 128.700, 22252, '2026-01-29', 12], [38.000, 38.152, 128.4955, 128.545, 22252, '2026-01-29', 12]];   // the first box: from zoom 16 on the strip is nearly black in every release but this one
+const imgOld = (z, x, y) => { if (z < 12) return 0; const n = 2 ** z, lo = (x + 0.5) / n * 360 - 180, la = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / n))) * 180 / Math.PI, b = IMG_OLD.find(q => z >= q[6] && la > q[0] && la < q[1] && lo > q[2] && lo < q[3]); return b ? b[4] : 0; };
+const imgOldAt = (la, lo) => IMG_OLD.some(q => la > q[0] - 0.05 && la < q[1] + 0.05 && lo > q[2] - 0.05 && lo < q[3] + 0.05);
+const IMG_NEW = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+const IMG_URL = (z, x, y) => { const r = imgOld(z, x, y); return r ? `https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${r}/${z}/${y}/${x}` : IMG_NEW(z, x, y); };
+/* [south, north, west, east, release, zoom, red/green/blue gain, soft edge in degrees]: a patch laid over the picture with soft edges, from one zoom of an older release, enlarged and
+   brought to the colours around it. 雪嶽山: every release has a winter picture with black shadows in this strip from zoom 14 on; only zoom 13 of October 2017 is green there. */
+const IMG_PATCH = [[37.98, 38.153, 128.3585, 128.4146, 15212, 13, [1.34, 1.05, 0.97], 0.0022],
+  [37.98, 38.1535, 128.4949, 128.4965, 15212, 13, [1.42, 1.08, 0.88], 0.0004]];
+const lonX = (lo, z) => (lo + 180) / 360 * 2 ** z, latY = (la, z) => (1 - Math.asinh(Math.tan(la * Math.PI / 180)) / Math.PI) / 2 * 2 ** z;
+const imgPatchOf = (z, x, y) => z < 12 ? null : IMG_PATCH.find(p => x + 1 > lonX(p[2], z) && x < lonX(p[3], z) && y + 1 > latY(p[1], z) && y < latY(p[0], z));
+function imgPatched(p, z, x, y, base, src, zz) {
+  const S = base.width || 256, k = 2 ** (z - zz), s = (src.width || 256) / k, mk = () => { const c = document.createElement('canvas'); c.width = c.height = S; return c; }, c = mk(), g = c.getContext('2d'), q = mk(), h = q.getContext('2d', { willReadFrequently: true });
+  g.drawImage(base, 0, 0, S, S); h.imageSmoothingQuality = 'high'; h.drawImage(src, (x % k) * s, (y % k) * s, s, s, 0, 0, S, S);
+  const I = h.getImageData(0, 0, S, S), d = I.data, w = (lonX(p[2], z) - x) * S, e = (lonX(p[3], z) - x) * S, n = (latY(p[1], z) - y) * S, o = (latY(p[0], z) - y) * S, f = p[7] / 360 * 2 ** z * S, ss = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const a = (j * S + i) * 4; d[a] *= p[6][0]; d[a + 1] *= p[6][1]; d[a + 2] *= p[6][2]; d[a + 3] = 255 * ss(Math.min(i - w, e - i, j - n, o - j) / f); }
+  h.putImageData(I, 0, 0); g.drawImage(q, 0, 0); return c;
+}
+const imgLoad1 = (z, x, y) => imgOld(z, x, y) ? TEX_LOADER.loadAsync(IMG_URL(z, x, y)).catch(() => TEX_LOADER.loadAsync(IMG_NEW(z, x, y))) : TEX_LOADER.loadAsync(IMG_URL(z, x, y));
+const imgLoad = async (z, x, y) => {
+  const p = imgPatchOf(z, x, y); if (!p) return imgLoad1(z, x, y);
+  const zz = Math.min(z, p[5]), d = z - zz, [t, u] = await Promise.all([imgLoad1(z, x, y), TEX_LOADER.loadAsync(`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${p[4]}/${zz}/${y >> d}/${x >> d}`).catch(() => null)]);
+  if (!u) return t;
+  try { const c = new THREE.CanvasTexture(imgPatched(p, z, x, y, t.image, u.image, zz)); t.dispose(); u.dispose(); return c; } catch (e) { return t; }
+};
 const DEM_MAX_Z = 14;
+/* 12-25: film 224 槍ヶ岳 (bench) — the elevation data (about 30 m) flattens the sharpest summits: the famous spear of Yari was a low hump, 50 m too
+   low. Such a summit gets its surveyed height back as a small steep cone: [lat, lon, height, radius of the cone, height at its foot], all in metres */
+const DEM_PEAKS = [[36.34198, 137.64763, 3180, 115, 3080]];
+function demPeaks(h, z, x, y) {
+  if (z < 11) return;
+  for (const [la, lo, top, r, foot] of DEM_PEAKS) {
+    const n = 2 ** z, a = la * Math.PI / 180, px = ((lo + 180) / 360 * n - x) * 256 - 0.5, py = ((1 - Math.asinh(Math.tan(a)) / Math.PI) / 2 * n - y) * 256 - 0.5;
+    const mpp = 40075016.7 * Math.cos(a) / n / 256, R = r / mpp + 1;
+    if (px < -R || py < -R || px > 255 + R || py > 255 + R) continue;
+    for (let j = Math.max(0, Math.floor(py - R)); j <= Math.min(255, py + R); j++) for (let i = Math.max(0, Math.floor(px - R)); i <= Math.min(255, px + R); i++) {
+      const d = Math.hypot(i - px, j - py) * mpp; if (d >= r) continue;
+      const c = top - (top - foot) * (d / r) ** 0.85; if (c > h[j * 256 + i]) h[j * 256 + i] = c;
+    }
+  }
+}
+/* 12-26: the first recordings of 211 日月潭 and 212 嘉明湖. The satellite picture of the first has clouds and sun glare on the water (grey plates with straight
+   edges, wherever the map tiles' own water does not reach); in the second the lake is a black hole. These lakes are drawn whole from their outline
+   (OpenStreetMap): one sheet of water at the lake's level, the ground inside two metres below it, the shore just outside not below it.
+   level in metres; the outline in steps of 0.00001° from [la, lo]; the second ring is an island;
+   grow: the outline is that much larger (嘉明湖: the dark water of the picture reaches past it) */
+const LAKE_SHAPES = [
+  { level: 747.5, deep: '#0c4550', la: 2386000, lo: 12091000, rings: ['33 -1020 -47 53 53 72 -22 39 -74 -40 -16 32 -44 13 -57 -33 19 -41 -61 7 4 69 -9 12 -24 -20 -26 41 42 90 60 58 -65 5 -45 38 -11 -107 -15 -12 -100 -17 -6 56 -69 36 -61 -48 19 -78 -76 28 -34 -49 -9 38 -57 17 -25 -31 -2 78 163 122 75 132 -98 7 -71 61 -178 28 20 44 -9 23 -66 48 -33 7 -93 -46 0 -31 47 -14 -127 -69 -42 -168 -112 25 3 161 -15 22 -84 -2 -89 90 -39 -31 -3 -30 -242 -158 -90 -17 -131 41 -17 38 5 95 121 78 48 66 -60 31 -22 34 -32 -9 -124 38 -45 34 -32 -27 -65 31 -76 -96 -157 6 -2 76 50 1 14 55 -76 45 11 63 -77 -27 -57 39 6 26 -64 41 30 20 -19 54 45 16 7 38 -110 1 -49 118 34 37 -22 22 -73 -8 32 77 -39 5 14 51 -38 42 10 18 109 48 46 -36 77 11 -6 77 148 14 29 -45 57 6 26 -42 61 -38 33 7 39 61 37 -11 -13 -78 38 -32 27 82 37 1 -2 -65 47 -85 67 -45 52 -6 55 -78 -29 -49 97 -70 54 27 5 21 -70 63 5 47 88 52 -19 44 -6 112 82 24 142 -138 17 -51 -7 -62 154 -48 -3 -20 -93 -40 -12 -32 14 -17 241 -18 106 73 91 4 35 -58 121 -5 21 -39 51 114 45 41 -5 22 -102 64 -5 -24 -44 -4 -184 25 16 36 -27 48 49 84 -29 43 26 46 -15 25 48 67 -3 31 -41 0 -118 64 -54 87 -101 93 9 38 144 2 -7 -59 16 -32 32 -12 63 23 19 36 58 -1 15 40 38 29 37 -6 21 -40 53 10 42 -20 59 72 58 70 52 5 -4 16 33 16 -34 41 -64 18 -74 -26 -102 19 -47 52 -52 6 -97 -21 -11 13 19 56 -64 27 14 31 -43 25 -71 -28 -35 29 -58 -18 -22 31 -95 14 -85 93 -36 -6 11 29 -72 11 2 53 -52 110 28 50 47 16 68 -42 233 42 35 48 53 23 65 105 -18 38 48 18 5 254 42 78 94 -2 129 -62 38 -77 -25 -95 64 -29 5 -19 51 -5 11 54 79 74 79 -16 0 109 58 28 -9 104 -39 77 44 96 88 10 32 -71 74 2 92 -75 7 37 -49 99 -3 80 46 91 -48 79 17 22 -9 64 144 173 77 36 20 -40 9 12 17 -16 54 51 61 -51 57 -124 40 -5 20 -92 -25 -78 12 -70 -17 -60 -38 -20 -16 -39 23 -51 149 46 102 -46 14 -67 -19 -32 52 -42 61 36 21 -41 25 0 1 -23 -40 -32 60 -57 -11 -45 -13 5 -45 -76 -56 -47 83 -60 1 -33 25 -19 -51 -58 -179 -122 34 -63 12 -87 -41 -167 50 17 29 101 45 12 33 38 115 -64 75 32 28 -34 -16 -28 33 -66 -26 -22 6 -28 33 -46 148 -15 29 29 87 2 -79 -119 -41 6 -50 -61 18 -33 -32 -62 17 -21 75 16 15 -47 50 -1 51 56 79 28 9 -23 -8 -45 -23 -7 9 -40 -24 -22 19 -42 -47 -21 -26 14 -23 -21 79 -72 3 -210 -45 -91 14 -98 -18 -7 -32 37 -238 -8 -110 -31 -88 -108 -51 -26 -57 15 -46 -27 -37 -84 26 -126 -22 -69 -11 12 -52 -57 3 -25 -74 -18 -24 -49 -62 -56 -77 -238 -54 -38 62 -114 211 -13 26 56 -10 64 58 45 9 42 -27 158 30 3 2 -84 47 -60 -7 -47 82 -123 -6 -194 32 -62 -8 -34 46 -47 -4 -22 -89 13 -57 39 -56 -4 -56 50 -162 33 -33 -25 4 -103 -64 -258 -85 -27 -9 -33', '-427 113 10 18 -17 14 -12 -20'] },
+  { level: 3307, deep: '#10394f', grow: 1.22, la: 2329000, lo: 12103000, rings: ['312 361 -37 18 7 30 51 45 58 -2 13 -25 -5 -27'] },
+  { level: 1, deep: '#0d3d4e', la: 3821623, lo: 12856690, rings: ['0 0 -69 21 -29 43 -47 304 -52 68 -99 -101 -41 30 62 204 106 104 129 9 92 -41 -73 78 -22 112 -121 143 35 61 90 64 35 74 -21 -39 -67 257 71 266 -113 47 -11 -103 -137 -93 -63 170 -40 7 -11 50 79 -52 68 -2 225 137 71 1 -43 229 125 244 315 24 43 62 36 -22 -103 -189 9 -85 101 -80 10 -215 101 -181 -10 -26 -151 -59 -34 -78 1 -205 -81 -297 -115 -116 5 -76 51 -87 -21 -115 -94 -15 -109 -110 -56 -7 -83 42 3 -223 23 -81 58 -33 -42 -59 36 -39'] },      // 永郎湖（韓國束草；衛星影像裡是黑色的）
+  { level: 1, deep: '#0d3d4e', la: 3819429, lo: 12858208, rings: ['0 0 -35 170 -20 -8 -49 67 5 -82 -38 -29 -41 64 -44 -50 33 720 -9 116 -64 19 6 158 884 -10 84 -111 -22 -196 -97 -441 -84 -240 -85 85 -130 -141 -271 13'] },      // 青草湖（韓國束草；衛星影像裡是黑色的）
+].map(L => ({ level: L.level, deep: L.deep, rings: L.rings.map(s => {
+  const a = s.split(' ').map(Number); let r = [], p = L.la, q = L.lo; for (let i = 0; i < a.length; i += 2) { p += a[i]; q += a[i + 1]; r.push([p / 1e5, q / 1e5]); }
+  if (L.grow) { const c = r.reduce((m, v) => [m[0] + v[0] / r.length, m[1] + v[1] / r.length], [0, 0]); r = r.map(v => [c[0] + (v[0] - c[0]) * L.grow, c[1] + (v[1] - c[1]) * L.grow]); }
+  return r; }) }));
+/* 12-26: 187 過港隧道 — in the elevation data the container stacks and cranes of a harbour are hills: the docks were wavy and boxes lay on a cone. Between
+   these limits [south, north, west, east, height] the ground above the height keeps a tenth of what it has too much (fading in over 300 m) */
+const DEM_CAPS = [[22.530, 22.608, 120.268, 120.345, 4.5]];
+function demShapes(h, z, x, y) {
+  if (z < 8) return; const n = 2 ** z, D2 = Math.PI / 180;
+  const PX = lo => ((lo + 180) / 360 * n - x) * 256 - 0.5, PY = la => ((1 - Math.asinh(Math.tan(la * D2)) / Math.PI) / 2 * n - y) * 256 - 0.5;
+  for (const [s, t, w, e, cap] of DEM_CAPS) {
+    const x0 = PX(w), x1 = PX(e), y0 = PY(t), y1 = PY(s); if (x1 < 0 || y1 < 0 || x0 > 255 || y0 > 255) continue;
+    const f = 300 / (40075016.7 * Math.cos(s * D2) / n / 256);
+    for (let j = Math.max(0, Math.ceil(y0)); j <= Math.min(255, y1); j++) for (let i = Math.max(0, Math.ceil(x0)); i <= Math.min(255, x1); i++) {
+      const v = h[j * 256 + i]; if (v > cap) h[j * 256 + i] = v - (v - cap) * 0.9 * Math.min(1, Math.min(i - x0, x1 - i, j - y0, y1 - j) / f);
+    }
+  }
+  for (const L of LAKE_SHAPES) {
+    const R = L.rings.map(r => r.map(([la, lo]) => [PX(lo), PY(la)])); let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
+    for (const [p, q] of R[0]) { if (p < a) a = p; if (p > b) b = p; if (q < c) c = q; if (q > d) d = q; }
+    const rim = Math.max(1, Math.min(6, Math.round(20 / (40075016.7 * Math.cos(L.rings[0][0][0] * D2) / n / 256))));
+    if (b < -rim || d < -rim || a > 255 + rim || c > 255 + rim) continue;
+    const i0 = Math.max(-rim, Math.floor(a) - rim), i1 = Math.min(255 + rim, Math.ceil(b) + rim), j0 = Math.max(-rim, Math.floor(c) - rim), j1 = Math.min(255 + rim, Math.ceil(d) + rim), W = i1 - i0 + 1, H = j1 - j0 + 1, M = new Uint8Array(W * H);
+    for (let j = j0; j <= j1; j++) {                       // even–odd over all rings, one row at a time
+      const xs = []; for (const r of R) for (let i = 0, k = r.length - 1; i < r.length; k = i++) { const p = r[i], q = r[k]; if ((p[1] > j) !== (q[1] > j)) xs.push((q[0] - p[0]) * (j - p[1]) / (q[1] - p[1]) + p[0]); }
+      xs.sort((p, q) => p - q); for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(i0, Math.ceil(xs[k])); i <= Math.min(i1, xs[k + 1]); i++) M[(j - j0) * W + i - i0] = 1;
+    }
+    for (let j = Math.max(0, j0); j <= Math.min(255, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(255, i1); i++) {
+      const k = j * 256 + i, m = (j - j0) * W + i - i0; if (M[m]) { h[k] = Math.min(h[k], L.level - 2); continue; }
+      if (h[k] >= L.level + 0.6) continue; let near = false;
+      for (let q = -rim; q <= rim && !near; q++) for (let p = -rim; p <= rim; p++) { const u = i - i0 + p, v = j - j0 + q; if (u >= 0 && v >= 0 && u < W && v < H && M[v * W + u]) { near = true; break; } }
+      if (near) h[k] = L.level + 0.6;
+    }
+  }
+}
+const LAKE_SHEET = { geo: '', list: [], loc: [] };
+function lakeLocal() {          // the outlines within 60 km in local metres, for the origin in use
+  const S = LAKE_SHEET, geo = GEO.mx0 + ',' + GEO.my0; if (geo === S.geo) return S.loc;
+  for (const m of S.list) { scene?.remove(m); m.geometry.dispose(); m.material.dispose(); } S.list = []; S.geo = geo;
+  S.loc = LAKE_SHAPES.map(L => ({ L, rings: L.rings.map(r => r.map(([la, lo]) => toLocal(la, lo))) })).filter(o => Math.hypot(...o.rings[0][0]) < 60000);
+  for (const o of S.loc) { const X = o.rings[0].map(p => p[0]), Z = o.rings[0].map(p => p[1]); Object.assign(o, { x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z) }); }
+  return S.loc;
+}
+function lakeShapeAt(x, z) { for (const o of lakeLocal()) if (x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1 && pointInRing(x, z, o.rings[0]) && !o.rings.slice(1).some(r => pointInRing(x, z, r))) return o.L; return null; }
+function lakeShapeOf(rings) {   // a map tile's piece of one of these lakes? (six of ten corners inside its outline or within 25 m of it)
+  const r = rings[0], loc = lakeLocal(); if (!loc.length || !r?.length) return null;
+  for (const o of loc) {
+    let n = 0; const st = Math.max(1, Math.floor(r.length / 80)); let all = 0;
+    for (let i = 0; i < r.length; i += st) {
+      const [x, z] = r[i]; all++; if (x < o.x0 - 25 || x > o.x1 + 25 || z < o.z0 - 25 || z > o.z1 + 25) continue;
+      if (pointInRing(x, z, o.rings[0])) { n++; continue; }
+      const q = o.rings[0]; for (let a = 0, b = q.length - 1; a < q.length; b = a++) { const dx = q[a][0] - q[b][0], dz = q[a][1] - q[b][1], t = clamp(((x - q[b][0]) * dx + (z - q[b][1]) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(x - q[b][0] - dx * t, z - q[b][1] - dz * t) < 25) { n++; break; } }
+    }
+    if (n >= all * 0.6) return o.L;
+  }
+  return null;
+}
+function lakeSheetTick() {      // draws the sheets
+  const S = LAKE_SHEET; if (!scene || !WATER_U) return; const loc = lakeLocal(); if (S.list.length === loc.length) return;
+  for (const o of loc.slice(S.list.length)) {
+    const R = o.rings.map(r => r.map(([x, z]) => new THREE.Vector2(x, z))), tris = THREE.ShapeUtils.triangulateShape(R[0], R.slice(1)), all = R[0].concat(...R.slice(1)), P = [];
+    for (const t of tris) for (const k of [t[0], t[2], t[1]]) P.push(all[k].x, o.L.level, all[k].y);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeBoundingSphere();
+    const mat = bindWater(makeWaterMaterial(false)); mat.uniforms.uDeep = { value: new THREE.Color(o.L.deep) };
+    const m = new THREE.Mesh(g, mat); m.matrixAutoUpdate = false; m.renderOrder = 1; m.name = 'lake-sheet'; scene.add(m); S.list.push(m);
+  }
+}
 const DEM = {
   cache: new Map(), pending: new Map(), canvas: null, ctx: null, fails: 0,
   key: (z, x, y) => z + '/' + x + '/' + y,
@@ -224,7 +343,7 @@ const DEM = {
         this.ctx.clearRect(0, 0, 256, 256); this.ctx.drawImage(bmp, 0, 0, 256, 256); bmp.close?.();
         const d = this.ctx.getImageData(0, 0, 256, 256).data, h = new Float32Array(65536);
         for (let i = 0; i < 65536; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
-        demDespike(h, z, y);
+        demDespike(h, z, y); demPeaks(h, z, x, y); demShapes(h, z, x, y);
         this.cache.set(k, h); return h;
       } catch (e) { this.fails++; const h = null; this.cache.set(k, h); return h; }
       finally { this.pending.delete(k); }
@@ -290,8 +409,10 @@ function terrainMaterial(tex) {
         sc = mix(sc, autumn, uSeason.x * (0.45 + 0.55 * tn(vTW.xz * 0.006))); sc = mix(sc, dormant, uSeason.y);
         c = mix(c, sc, veg);
         float slope = clamp(normalize(vTN).y, 0.0, 1.0);
-        float sn = smoothstep(uSnow.x - 120.0, uSnow.x + 260.0, vTW.y + (tn(vTW.xz * 0.01) - 0.5) * 260.0) * smoothstep(0.55, 0.85, slope) * uSnow.y;
-        c = mix(c, vec3(0.93, 0.95, 0.98), sn);
+        float sn = smoothstep(uSnow.x - 120.0, uSnow.x + 260.0, vTW.y + (tn(vTW.xz * 0.01) - 0.5) * 260.0) * smoothstep(0.22, 0.52, slope + (l - 0.06) * 0.8) * uSnow.y;
+        float sd = clamp(0.84 + (l - 0.10) * 2.0 + (tn(vTW.xz * 0.045) - 0.5) * 0.08 + (tn(vTW.xz * 0.012) - 0.5) * 0.10, 0.60, 1.04);      // 12-25: rock, gullies and forest of the satellite picture stay visible in the snow (film 203: a blank white sheet with black holes)
+        sn *= 1.0 - 0.5 * smoothstep(0.075, 0.02, l) * smoothstep(0.006, 0.022, l) * smoothstep(0.0, 0.3, (diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) / max(mx, 0.004));      // dark green forest is only dusted
+        c = mix(c, vec3(0.64, 0.70, 0.80) * sd + vec3(0.03), sn);
         c *= 1.0 - 0.28 * uWet * (1.0 - sn);
         if (uUnder > 0.5 && vTW.y < uWaterLevel) {
           vec2 q = vTW.xz * 0.18; float k = abs(sin(q.x + uTime * 1.3 + tn(q * 0.7) * 6.0) + sin(q.y * 1.1 - uTime * 1.1 + tn(q * 0.9 + 3.0) * 6.0));
@@ -318,7 +439,7 @@ function terrainMaterial(tex) {
         float sp = smoothstep(uLampDir.w, mix(uLampDir.w, 1.0, 0.35), dot(LL / ld, uLampDir.xyz)), fall = clamp(1.0 - ld / uLamp.w, 0.0, 1.0);
         diffuseColor.rgb += aeroAlbedo * vec3(1.0, 0.96, 0.88) * uLampI * sp * fall * fall; }`);
   };
-  m.customProgramCacheKey = () => 'aero-terrain-v7';
+  m.customProgramCacheKey = () => 'aero-terrain-v7b';
   return m;
 }
 const TEX_LOADER = new THREE.TextureLoader().setCrossOrigin('anonymous');
@@ -340,7 +461,7 @@ const TERRAIN = {
     this.active++;
     try {
       const dz = Math.min(n.z, DEM_MAX_Z), s = n.z - dz, ax = n.x >> s, ay = n.y >> s;
-      const [h, tex] = await Promise.all([DEM.load(dz, ax, ay), n.z <= 19 ? TEX_LOADER.loadAsync(IMG_URL(n.z, n.x, n.y)).then(t => imgBlank(t.image) ? (t.dispose(), this.imgBlank = (this.imgBlank || 0) + 1, 'blank') : (this.imgOK++, t)).catch(() => (this.imgFails++, null)) : null]);
+      const [h, tex] = await Promise.all([DEM.load(dz, ax, ay), n.z <= 19 ? imgLoad(n.z, n.x, n.y).then(t => imgBlank(t.image) ? (t.dispose(), this.imgBlank = (this.imgBlank || 0) + 1, 'blank') : (this.imgOK++, t)).catch(() => (this.imgFails++, null)) : null]);
       if (tex === 'blank') { n.fails = 3; n.state = 3; n.retryAt = 1e12; return; }
       if (!tex) { this.fail(n); return; }
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
@@ -358,7 +479,7 @@ const TERRAIN = {
       H[j * n1 + i] = v; if (v < hmin) hmin = v; if (v > hmax) hmax = v;
     }
     n.hmin = hmin; n.hmax = hmax;
-    const skirt = Math.max(8, size * 0.015), vc = n1 * n1 + 4 * n1;
+    const skirt = Math.max(8, size * 0.015), vc = n1 * n1 + 4 * n1, reach = 1.5 * Math.max(3 * size / N, 60);
     const pos = new Float32Array(vc * 3), nrm = new Float32Array(vc * 3), uv = new Float32Array(vc * 2), d = size / N;
     const put = (vi, i, j, y) => {
       pos[vi * 3] = X0 + i * d; pos[vi * 3 + 1] = y; pos[vi * 3 + 2] = Z0 + j * d; uv[vi * 2] = i / N; uv[vi * 2 + 1] = 1 - j / N;
@@ -368,7 +489,15 @@ const TERRAIN = {
     };
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) put(j * n1 + i, i, j, H[j * n1 + i]);
     const edges = [[0, 0, 1, 0], [N, 0, 0, 1], [N, N, -1, 0], [0, N, 0, -1]]; let vi = n1 * n1; const skirtStart = [];
-    for (const [i0, j0, di, dj] of edges) { skirtStart.push(vi); for (let t = 0; t <= N; t++) { const i = i0 + di * t, j = j0 + dj * t; put(vi++, i, j, H[j * n1 + i] - skirt); } }
+    /* 12-25: 166 峨眉山金頂, 203 玉山, 207 — pale curved ribbons on the cliffs were holes between two terrain tiles: beside a coarser tile, or where two
+       elevation tiles meet (half a pixel apart), the two edges stand up to 340 m apart on a steep face (measured there on z12–z17), and the skirt
+       under the edge was only 8–130 m deep, so the sky showed through. The skirt is now as deep as the ground's own slope needs: 1.5 × slope ×
+       (three cells, at least 60 m), at each point the steepest of itself and its two neighbours; on level ground it is as before. */
+    for (const [i0, j0, di, dj] of edges) {
+      skirtStart.push(vi); const sl = [];
+      for (let t = 0; t <= N; t++) { const y = nrm[((j0 + dj * t) * n1 + i0 + di * t) * 3 + 1]; sl.push(Math.sqrt(Math.max(0, 1 - y * y)) / Math.max(y, 0.05)); }
+      for (let t = 0; t <= N; t++) { const i = i0 + di * t, j = j0 + dj * t, s = Math.max(sl[t], sl[Math.max(0, t - 1)], sl[Math.min(N, t + 1)]); put(vi++, i, j, H[j * n1 + i] - Math.min(2500, Math.max(skirt, s * reach))); }
+    }
     const idx = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * n1 + i, b = a + 1, c = a + n1, e = c + 1; idx.push(a, c, b, b, c, e); }
     edges.forEach(([i0, j0, di, dj], q) => { for (let t = 0; t < N; t++) { const i = i0 + di * t, j = j0 + dj * t, a = j * n1 + i, b = (j + dj) * n1 + (i + di), sa = skirtStart[q] + t, sb = sa + 1; idx.push(a, b, sa, sa, b, sb, a, sa, b, b, sa, sb); } });
@@ -582,10 +711,10 @@ const VEC = {
       if (f.type !== 3) continue; const cls = f.props.class || 'water'; if (!WATER_CLASSES.has(cls)) continue;
       for (const poly of polygonsOf(f.rings)) {
         const rings = poly.map(r => r.map(p => toXZ(wl.extent, p))); const outer = rings[0];
-        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const level = cls === 'ocean' ? 0 : lakeShare(lakeLevel(cls, rings, hs, b), cls, rings, b, t);
+        const hs = outer.map(([x, z]) => DEM.heightAt(x, z)).sort((a, b) => a - b); const shp = cls === 'ocean' ? null : lakeShapeOf(rings), level = shp ? shp.level : cls === 'ocean' ? 0 : lakeShare(lakeLevel(cls, rings, hs, b), cls, rings, b, t);
         let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9; for (const [x, z] of outer) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
         t.waterPolys.push({ rings, level, cls, minX, maxX, minZ, maxZ, tb: b });
-        if (cls === 'ocean' || level < 0.6) continue;
+        if (cls === 'ocean' || level < 0.6 || shp) continue;      // shp: drawn whole, see LAKE_SHAPES
         try {
           const cr = lakeClip(rings, b); if (!cr) continue; const contour = cr[0].map(([x, z]) => new THREE.Vector2(x, z)), holes = cr.slice(1).map(r => r.map(([x, z]) => new THREE.Vector2(x, z)));
           const tris = THREE.ShapeUtils.triangulateShape(contour, holes), all = contour.concat(...holes);
@@ -674,11 +803,20 @@ function treeGeometry(kind) {
     const b2 = new THREE.IcosahedronGeometry(0.24, 0); b2.translate(0.14, 0.82, 0.06); parts.push([b2, [1, 1, 1]]);
   }
   const geos = parts.map(([g, col]) => { const ng = g.index ? g.toNonIndexed() : g; const n = ng.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(col, i * 3); ng.setAttribute('color', new THREE.BufferAttribute(c, 3)); ng.deleteAttribute('uv'); return ng; });
-  const merged = mergeGeometries(geos); merged.computeVertexNormals(); return merged;
+  const merged = mergeGeometries(geos); merged.computeVertexNormals();
+  /* 12-25: the crowns are lit as round ones, not facet by facet */
+  { const P = merged.attributes.position, N = merged.attributes.normal, C = merged.attributes.color, v = new THREE.Vector3(), br = kind === 'broad';
+    for (let i = 0; i < P.count; i++) { if (C.getX(i) < 0.9) continue; v.fromBufferAttribute(P, i); v.set(v.x, (v.y - (br ? 0.6 : 0.45)) * (br ? 1 : 0.5) + 0.12, v.z).normalize(); N.setXYZ(i, v.x, v.y, v.z); } }
+  return merged;
 }
 const TREES = {
   group: new THREE.Group(), nodes: new Map(), enabled: true, radius: 900, perNode: 1100, canvas: null, ctx: null, geo: {}, mat: null, season: 'summer', lat: 24, buildBudget: 1,
-  init() { this.geo.conifer = treeGeometry('conifer'); this.geo.broad = treeGeometry('broad'); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true }); this.canvas = document.createElement('canvas'); this.canvas.width = this.canvas.height = 96; this.ctx = this.canvas.getContext('2d', { willReadFrequently: true }); },
+  init() { this.geo.conifer = treeGeometry('conifer'); this.geo.broad = treeGeometry('broad'); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    // 12-25: under a low sun the ground (a tinted picture) stayed light while the trees went black: they get the same tint there
+    this.mat.onBeforeCompile = s => { s.uniforms.uTint = TERRAIN_U.uTint; s.uniforms.uKey = TERRAIN_U.uSun;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint, uKey;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * uTint * 0.5 * (1.0 - smoothstep(0.05, 0.6, uKey.y));'); };
+    this.mat.customProgramCacheKey = () => 'aero-trees-2';
+    this.canvas = document.createElement('canvas'); this.canvas.width = this.canvas.height = 96; this.ctx = this.canvas.getContext('2d', { willReadFrequently: true }); },
   clear() { for (const v of this.nodes.values()) this.dropEntry(v); this.nodes.clear(); },
   dropEntry(e) { for (const m of e.meshes) { this.group.remove(m); m.dispose(); } },
   setSeason(s, lat) { if (s === this.season && Math.abs(lat - this.lat) < 1) return; this.season = s; this.lat = lat; this.clear(); },
@@ -699,7 +837,7 @@ const TREES = {
     try { this.ctx.clearRect(0, 0, 96, 96); this.ctx.drawImage(img, 0, 0, 96, 96); } catch { return e; }
     let data; try { data = this.ctx.getImageData(0, 0, 96, 96).data; } catch { return e; }
     const { X0, Z0 } = n.b, cell = n.size / 96; let seed = (n.x * 73856093) ^ (n.y * 19349663); const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-    const pts = { conifer: [], broad: [] }, al = Math.abs(this.lat), deciduous = al > 35 ? 0.45 : al > 26 ? 0.25 : 0.06;   // subtropical forests are mostly evergreen
+    const pts = { conifer: [], broad: [] }, al = Math.abs(this.lat), line = this.lat > 20 && al < 46 && GEO.lon0 > 119.5 && GEO.lon0 < 149 ? 3650 - Math.max(0, al - 26) * 120 : 1e9, deciduous = al > 35 ? 0.45 : al > 26 ? 0.25 : 0.06;   // subtropical forests are mostly evergreen
     for (let j = 0; j < 96; j++) for (let i = 0; i < 96; i++) {
       const k = (j * 96 + i) * 4, r = data[k], g = data[k + 1], b = data[k + 2], l = (r + g + b) / 3, mx = Math.max(r, g, b), mn = Math.min(r, g, b);
       const green = g > r * 1.04 && g > b * 1.08 && mx - mn > 14;
@@ -708,23 +846,27 @@ const TREES = {
       if (rnd() > dens) continue;
       const x = X0 + (i + rnd()) * cell, z = Z0 + (j + rnd()) * cell;
       if (VEC.roofAt(x, z) || TREES.skip?.(x, z)) continue; const rd = VEC.road(x, z); if (rd && rd.dist < 6) continue;
-      const y = DEM.heightAt(x, z); if (y < 0.5 || VEC.waterAt(x, z)) continue;
-      const conifer = y > 1800 ? rnd() < 0.85 : rnd() < 0.2;
-      (conifer ? pts.conifer : pts.broad).push([x, y, z, rnd(), rnd(), conifer]);
+      const y = DEM.heightAt(x, z); if (y < 0.5 || VEC.waterAt(x, z) || lakeShapeAt(x, z) || y > line) continue;
+      const conifer = y > 1800 ? rnd() < 0.85 : rnd() < (al <= 26 && y < 1000 ? 0.03 : 0.2);
+      (conifer ? pts.conifer : pts.broad).push([x, y, z, rnd(), rnd(), conifer, r, g, b]);
     }
-    const col = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const col = new THREE.Color(), sat = new THREE.Color(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     for (const kind of ['conifer', 'broad']) {
       let list = pts[kind]; if (!list.length) continue;
       if (list.length > this.perNode) { list = list.filter((_, i) => i % Math.ceil(list.length / this.perNode) === 0); }
       const im = new THREE.InstancedMesh(this.geo[kind], this.mat, list.length); im.frustumCulled = true;
-      list.forEach(([x, y, z, a, b, conifer], i) => {
+      list.forEach(([x, y, z, a, b, conifer, pr, pg, pb], i) => {
         const h = conifer ? 9 + a * 16 : 6 + a * 12, w = h * (conifer ? 0.42 : 0.62);
         q.setFromAxisAngle(up, b * 6.283); sc.set(w, h, w); ps.set(x, y - 0.3, z); m4.compose(ps, q, sc); im.setMatrixAt(i, m4);
-        const decid = !conifer && (b < deciduous || (y > 1500 && b < 0.3)); let hex = conifer ? (a < .5 ? '#2f4a2c' : '#3a5432') : (a < .33 ? '#4d6b34' : a < .66 ? '#5a7a3a' : '#466432');
+        const decid = !conifer && (b < deciduous || (y > 1500 && b < (al > 26 ? 0.3 : 0.12))); let hex = conifer ? (a < .5 ? '#2f4a2c' : '#3a5432') : (a < .33 ? '#4d6b34' : a < .66 ? '#5a7a3a' : '#466432');
         if (this.season === 'spring' && !conifer) hex = a < .5 ? '#6f9a3e' : '#7fa84a';
         if (this.season === 'autumn' && decid) hex = ['#b8742a', '#c9a13a', '#a3462a', '#8a6a2a'][Math.floor(a * 4)];
         if (this.season === 'winter' && decid) hex = '#6b5a45';
-        im.setColorAt(i, col.set(hex));
+        /* 12-25: each tree takes most of its colour from the satellite picture where it stands (more in the south, whose forests are evergreen) */
+        sat.setRGB(pr / 255, pg / 255, pb / 255, THREE.SRGBColorSpace).multiplyScalar(1.05 + (a - 0.5) * 0.5);
+        col.set(hex).lerp(sat, al > 35 ? 0.5 : 0.72);
+        const sn = TERRAIN_U.uSnow.value; if (sn.y > 0.3 && y > sn.x) col.multiplyScalar(0.8).lerp(sat.setRGB(0.62, 0.68, 0.78), (0.22 + a * 0.3) * Math.min(1, (y - sn.x) / 150));      // above the snow line: dusted
+        im.setColorAt(i, col);
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere();
       this.group.add(im); e.meshes.push(im);
@@ -796,8 +938,12 @@ function makeSky() {
         c += uSunCol * (pow(sd, 5.0) * 0.22 + pow(sd, 60.0) * 0.5) * (1.0 - 0.6*uCloud);
         c += uSunCol * smoothstep(uDisc.x, uDisc.y, sd) * mix(1.0, 18.0, uHdr) * clear;          // sun disc (HDR)
         float moonA = uMoon.y > -0.05 ? 1.0 : 0.0;
-        c += vec3(0.82,0.86,1.0) * smoothstep(0.99955, 0.9998, md) * mix(1.0, 3.0, uHdr) * (0.25 + 0.75*uMoonLit) * clear * moonA;  // moon disc
-        c += vec3(0.5,0.58,0.8) * pow(md, 40.0) * 0.18 * uMoonLit * clear * moonA;                 // moon halo
+        // 12-25: mk = 0 by day, 1 at night. By day the moon was drawn as bright as at night, and the glare made it a second sun; now it is a small pale
+        // disc with its real phase (mp: the lit side faces the sun), and it becomes the bright moon as the sun goes down
+        float mk = 1.0 - smoothstep(-0.12, 0.02, uSun.y); vec3 me = (d - uMoon) / 0.0126, ms = normalize(uSun - uMoon * dot(uSun, uMoon) + vec3(1e-5));
+        float mx = dot(me, ms), mp = smoothstep(-0.12, 0.12, mx - dot(uSun, uMoon) * sqrt(max(1.0 - max(dot(me, me) - mx * mx, 0.0), 0.0)));
+        c += mix(vec3(0.26,0.26,0.25) * smoothstep(0.99990, 0.99994, md) * mp, vec3(0.82,0.86,1.0) * smoothstep(0.99955, 0.9998, md) * mix(1.0, 3.0, uHdr) * (0.25 + 0.75*uMoonLit), mk) * clear * moonA;  // moon disc
+        c += vec3(0.5,0.58,0.8) * pow(md, 40.0) * 0.18 * mk * uMoonLit * clear * moonA;                 // moon halo
         if (h < 0.0) c = mix(uHor, uHor * 0.75, clamp(-h * 3.0, 0.0, 1.0));
         if (uStars > 0.0 && h > 0.0) { vec3 q = floor(d * 700.0); float s = hash(q); c += vec3(step(0.9982, s) * uStars * (0.4 + 0.6 * hash(q + 1.7))) * clamp(h * 4.0, 0.0, 1.0) * clear; }
         c += vec3(0.75,0.8,1.0) * uFlash * (0.6 + 0.4 * clamp(h * 2.0, 0.0, 1.0));
@@ -856,8 +1002,15 @@ function makeWaterMaterial(displace) {
         vec3 refl = mix(uHor, uSky, clamp(reflect(-v, n).y * 2.0, 0.0, 1.0));
         vec3 base = uDeep * (0.25 + 0.75 * uLight);
         vec3 c = mix(base, refl, clamp(fres, 0.0, 1.0));
-        float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 220.0);
-        c += uSunCol * spec * 6.0 * uLight;
+        /* 12-25: far away the ripples are smaller than a pixel, the water was a flat mirror, and the sun lay on it as a white disc as big as a hill.
+           Out there the light now comes from the share of small waves that are tilted the right way (Cox and Munk's slope statistics): a wide soft
+           sheen under a high sun, a long shining path under a low one. Near the camera the drawn ripples sparkle as before. */
+        float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 220.0) * aa;
+        vec3 hv = normalize(v + uSun); float c2 = max(hv.y * hv.y, 1e-4), s2 = 0.012 + 0.016 * uRipple;
+        float glit = exp(-(1.0 - c2) / c2 / s2) / (3.1416 * s2 * c2 * c2) * (0.02 + 0.98 * pow(1.0 - max(dot(hv, v), 0.0), 5.0)) / (4.0 * max(v.y, 0.05)) * 1.5;
+        glit *= 0.80 + 0.40 * mix(n2(vW.xz * 0.035 + uTime * 0.10), n2(vW.xz * 0.009 - uTime * 0.03), 0.5);
+        glit = 1.2 * (1.0 - exp(-glit / 1.2)) * step(0.0, uSun.y);
+        c += uSunCol * (spec * 6.0 + glit) * uLight;
         if (below) c = mix(vec3(0.05,0.32,0.36), vec3(0.6,0.85,0.9), fres) * (0.35 + 0.65*uLight);    // seen from below (ROV)
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -1401,7 +1554,7 @@ const APP = {
   look: { yaw: 0, pitch: 0, idle: 0, drag: false }, zoom: 1, sunVis: 0, under: 0, cloudBase: 1500, vis: 25000, W: null, night: 0, moonLight: 0, autoTakeoff: false,
   fps: 60, fpsLow: 0, lastLoad: 0,
 };
-let renderer, scene, camera, sky, sunLight, hemi, ocean, oceanFar, clouds, rain, snow, blob, oceanMat, lakeMat;
+let renderer, scene, camera, sky, sunLight, hemi, ocean, oceanFar, oceanBed, clouds, rain, snow, blob, oceanMat, lakeMat;
 
 function initRenderer() {
   const Q = QUALITY[APP.quality];
@@ -1419,8 +1572,12 @@ function initRenderer() {
   oceanMat = seaMaskMat(bindWater(makeWaterMaterial(true))); lakeMat = lakeFadeMat(bindWater(makeWaterMaterial(false))); VEC.waterMat = lakeMat;
   ocean = new THREE.Mesh(new THREE.PlaneGeometry(2800, 2800, 320, 320).rotateX(-Math.PI / 2), oceanMat); ocean.frustumCulled = false; ocean.renderOrder = 1;
   oceanFar = new THREE.Mesh(new THREE.RingGeometry(1350, 240000, 96, 1).rotateX(-Math.PI / 2), seaMaskMat(bindWater(makeWaterMaterial(false)))); oceanFar.frustumCulled = false; oceanFar.renderOrder = 1;
+  /* 12-25: below steep coasts (清水斷崖) a jagged strip of sky colour ran along the waterline. There the map and the elevation data disagree on where
+     the shore is: the ground is cut away as sea while the sea surface stops at the map's land, so one saw under the ground to the sky. This second
+     surface, eight metres below the sea and without the map's cut, closes the hole; land that lies a little below the sea stays above it. */
+  oceanBed = new THREE.Mesh(new THREE.CircleGeometry(60000, 64).rotateX(-Math.PI / 2), bindWater(makeWaterMaterial(false))); oceanBed.frustumCulled = false; oceanBed.renderOrder = 1;
   clouds = makeClouds(); rain = makeRain(Q.rain); snow = makeSnow(); blob = shadowBlob();
-  scene.add(ocean, oceanFar, clouds, rain, snow, blob, BUOYS.group);
+  scene.add(ocean, oceanFar, oceanBed, clouds, rain, snow, blob, BUOYS.group);
   POST.init(renderer, scene, camera, Q.post);
   addEventListener('resize', resize); new ResizeObserver(resize).observe($('#stage')); resize();
 }
@@ -1530,7 +1687,7 @@ function applySeason() {
   let line = lineS * (1 - w.winter) + lineW * w.winter - (w.autumn + w.spring) * (lineS - lineW) * 0.25, amt = lat < 18 ? 0.4 : 1;
   if (snow?.visible) { line = Math.min(line, APP.origin.h - 80); amt = 1; }
   if (DRAMA.on) { const sl = DRAMA.fx?.snowLine ?? DRAMA.plan?.drama?.snowLine; if (sl != null) { line = sl; amt = 1; } }
-  TERRAIN_U.uSnow.value.set(line, amt);
+  TERRAIN_U.uSnow.value.set(line, amt); if (Math.abs((TREES.snowAt ?? line) - line) > 60) TREES.clear(); TREES.snowAt = line;   // the trees carry the snow of this line
 }
 /* colour grade: a real camera's exposure, white balance and contrast for this light and weather */
 function applyGrade() {
@@ -2676,7 +2833,7 @@ let FRAME_ERR = 0;
 function frame(now) {
   if (!TOUR.studio?.clock) requestAnimationFrame(frame);   // the Studio paces frames itself (see tourStudioClock)
   if (tourRecBusy()) return;   // frame by frame: the video encoder first catches up (2026-12-02)
-  const fx = tourFixedDt(), dtr = fx || Math.max(1e-3, (now - lastT) / 1000), dt = fx || Math.min(0.05, dtr); lastT = now; lakeFadeTick();
+  const fx = tourFixedDt(), dtr = fx || Math.max(1e-3, (now - lastT) / 1000), dt = fx || Math.min(0.05, dtr); lastT = now; lakeFadeTick(); lakeSheetTick();
   APP.fps = lerp(APP.fps, 1 / dtr, 0.05);
   if (APP.state !== 'sim' || !APP.veh || !renderer) return;
   try { simFrame(dt, dtr); } catch (e) { APP.lastErr = String(e && e.stack || e); if (FRAME_ERR++ < 3) console.error('frame', e); }   // one bad frame must not stop the loop
@@ -2699,7 +2856,7 @@ function simFrame(dt, dtr) {
   if (TREES.enabled && !APP.google && APP.frameN % 2 === 0) TREES.update(camera, agl); else if (!TREES.enabled) TREES.group.visible = false;
   if (APP.t - lastPrefetch > 0.5 || !run && APP.frameN % 30 === 0) { lastPrefetch = APP.t; DEM.prefetch(v.pos.x, v.pos.z, DEM_MAX_Z, 1); }
   sky.position.copy(cp);
-  const sn = 2800 / 320; ocean.position.set(Math.round(cp.x / sn) * sn, 0.25, Math.round(cp.z / sn) * sn); oceanFar.position.set(cp.x, 0.15, cp.z); ocean.visible = oceanFar.visible = APP.oceanNear;
+  const sn = 2800 / 320; ocean.position.set(Math.round(cp.x / sn) * sn, 0.25, Math.round(cp.z / sn) * sn); oceanFar.position.set(cp.x, 0.15, cp.z); ocean.visible = oceanFar.visible = APP.oceanNear; oceanBed.position.set(cp.x, -7.85, cp.z); oceanBed.visible = APP.oceanNear && cp.y > 1 && !ROUTE.save;
   clouds.position.x = cp.x; clouds.position.z = cp.z;
   // under water? (camera below the lake or sea surface)
   const lvC = ENV.levelAt(cp.x, cp.z), under = ENV.isWater(cp.x, cp.z) && cp.y < lvC.level - 0.05 ? 1 : 0; APP.under = under;
@@ -3023,7 +3180,7 @@ const TOUR_ICON = { history: '◷', culture: '❖', nature: '❦', geography: '�
 const tourEase = u => u * u * (3 - 2 * u);
 /* The researched scripts are written in Traditional Chinese and English. Readers of Simplified Chinese get the Chinese text converted
    with a table that covers every character the scripts use (tools/t2s_map.json; the build reports a character it does not know). */
-const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝滷卤鑑鉴瀏浏鈕钮瀧泷槳桨遲迟刪删皺皱崑昆牽牵締缔鯝鲴鰍鳅塹堑韻韵鱸鲈謎谜隕陨僱雇瓏珑穫获純纯螞蚂蠣蛎澀涩鈰铈蔔卜鍾钟闖闯綴缀","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
+const TOUR_T2S = {"p":"並并乾干亙亘亞亚佈布佔占併并來来侶侣係系倉仓個个們们倫伦偉伟側侧偵侦偽伪傑杰傘伞備备傳传債债傷伤傾倾僅仅僑侨價价儀仪億亿兒儿內内兩两凍冻凱凯別别則则剛刚創创劃划劇剧劍剑勁劲動动務务勝胜勞劳勢势匯汇區区協协卻却厲厉參参叢丛呂吕員员問问啟启單单嘗尝嘯啸噴喷噸吨嚮向嚴严國国圍围園园圓圆圖图團团埡垭執执堅坚報报場场塊块塗涂塚冢墾垦壇坛壓压壞坏壩坝壯壮壺壶壽寿夢梦夾夹奧奥奪夺婦妇媽妈學学宮宫實实寧宁寫写寬宽寶宝將将專专尋寻對对導导層层屬属岡冈島岛峽峡崗岗崙仑嶺岭嶼屿嶽岳巒峦巔巅巖岩師师帳帐帶带幣币幹干幾几庫库廂厢廟庙廠厂廢废廣广廳厅張张強强彎弯彥彦後后徑径從从復复徵征愛爱態态慶庆憶忆應应懸悬戰战戲戏戶户捨舍掃扫掛挂採采揚扬換换損损搗捣撈捞撐撑撿捡擁拥擇择擊击擋挡據据擠挤擬拟擴扩擺摆擾扰攔拦攜携攝摄攤摊敘叙敵敌數数斷断於于昇升時时暫暂曆历曠旷曬晒書书會会東东條条棄弃棗枣棧栈棲栖楊杨楨桢業业極极榮荣構构樁桩樂乐樑梁樓楼標标樞枢樣样樹树樺桦橋桥機机橢椭橫横檜桧檢检櫚榈櫟栎櫸榉櫻樱欄栏權权欒栾欖榄歐欧歡欢歲岁歷历歸归殘残殼壳毀毁氈毡氣气氫氢汙污決决沒没沖冲況况涼凉淨净淺浅減减測测湧涌湯汤準准溝沟溫温滅灭滲渗滿满漁渔漢汉漲涨漸渐漿浆潛潜澤泽澱淀濁浊濃浓濕湿濟济濤涛濱滨濺溅濾滤瀕濒灘滩灣湾為为烏乌無无煉炼煙烟熱热燈灯燒烧營营燭烛爭争爾尔牆墙牠它狀状狹狭獅狮獎奖獨独獲获獵猎獸兽獻献獼猕現现瑪玛環环產产畢毕畫画異异當当疊叠發发盞盏盡尽監监盤盘盪荡眾众矽硅砲炮確确碼码磚砖磧碛磯矶礦矿礫砾祿禄禍祸禎祯禦御禮礼稜棱種种稱称積积窪洼筆笔節节範范築筑簡简簽签籃篮籌筹籠笼紀纪約约紅红紋纹納纳紐纽紗纱紙纸級级紛纷紡纺紮扎細细紹绍終终組组結结絕绝給给絨绒統统絲丝經经綠绿綬绶維维網网綿绵緊紧緋绯緒绪線线緣缘編编緩缓緻致縣县縫缝縮缩總总織织繞绕繡绣繩绳繪绘繫系繳缴繼继續续纜缆罰罚羅罗義义翬翚翹翘聖圣聞闻聯联聲声聳耸職职聽听脅胁脈脉腳脚膠胶膽胆臉脸臥卧臨临臺台與与興兴舉举舊旧荊荆莊庄莖茎華华菸烟萊莱萬万葉叶著着葦苇蒐搜蓋盖蓮莲蓴莼蔣蒋蔭荫蕭萧薊蓟薑姜薦荐薩萨薰熏藍蓝藝艺藥药蘆芦蘇苏蘚藓蘭兰處处虛虚號号蝕蚀蝦虾螢萤蟲虫術术衛卫衝冲補补裝装裡里製制複复襲袭見见規规覓觅視视親亲覽览觀观觸触訂订計计訊讯討讨託托記记訝讶訪访設设許许訴诉詞词詢询試试詩诗話话該该認认誕诞語语誦诵說说誰谁課课調调談谈請请論论諮咨諾诺謀谋講讲證证識识議议護护讀读變变讓让豎竖豐丰貓猫貝贝貞贞負负貧贫貨货貫贯責责貴贵買买費费貼贴資资賈贾賓宾賞赏賢贤賣卖質质賴赖賽赛贈赠趕赶跡迹蹟迹蹤踪躍跃車车軌轨軍军軟软軸轴較较載载輕轻輛辆輩辈輪轮輸输轉转轎轿轟轰辦办農农迴回這这連连週周進进遊游運运過过達达違违遙遥遜逊遠远適适遶绕遷迁選选遺遗還还邊边郵邮鄉乡鄰邻釋释釐厘針针釣钓鈔钞鈣钙鉤钩銀银銅铜銳锐銷销鋪铺鋸锯鋼钢錄录錐锥錦锦錫锡錯错鍬锹鍰锾鎮镇鏈链鏡镜鏢镖鏽锈鐘钟鐵铁鑽钻鑿凿長长門门閉闭開开閒闲間间閣阁閩闽閱阅闊阔關关闢辟陰阴陳陈陸陆陽阳隊队階阶際际隨随險险隸隶隻只雙双雜杂雞鸡離离難难雲云電电霧雾靈灵靜静韋韦響响頁页頂顶頃顷項项順顺須须預预領领頭头頸颈顆颗題题額额顏颜類类顧顾顯显風风颱台飄飘飛飞飯饭飲饮飾饰養养餘余館馆餵喂饑饥馬马駁驳駐驻駕驾駛驶駝驼駱骆駿骏騎骑騰腾騾骡驗验驚惊驛驿體体髮发鬆松鬚须鬥斗鬧闹魚鱼魯鲁鮊鲌鮑鲍鮪鲔鮭鲑鯉鲤鯖鲭鯨鲸鯽鲫鰱鲢鰹鲣鰻鳗鱗鳞鳥鸟鳳凤鳴鸣鳶鸢鴕鸵鴝鸲鴨鸭鴴鸻鵑鹃鵰雕鵲鹊鶇鸫鶲鹟鶴鹤鷗鸥鷚鹨鷥鸶鷲鹫鷴鹇鷸鹬鷹鹰鷺鹭鹹咸鹼碱鹽盐麗丽麥麦麼么黃黄點点齊齐齋斋齒齿齡龄龍龙龜龟僕仆喬乔墊垫墜坠墻墙嬰婴寵宠嶇岖拋抛棟栋潰溃爺爷犛牦瓊琼盜盗盧卢禱祷穩稳筍笋糞粪綁绑習习艦舰豔艳貿贸踐践釀酿鈴铃錢钱韓韩願愿馱驮鮮鲜鵝鹅拏拿儲储勵励喚唤嚇吓囓啮婭娅屆届幫帮彌弥惡恶憂忧憑凭災灾犧牺甦苏茲兹蒼苍蟻蚁評评誤误譯译邁迈陣阵隱隐頓顿丟丢亂乱俠侠優优囪囱堊垩嬌娇廁厕廚厨彈弹慮虑憐怜懷怀懺忏戀恋敗败暢畅滾滚獄狱獰狞獺獭禿秃窩窝窯窑篤笃籬篱籲吁綻绽脫脱腦脑臘腊莢荚蘋苹蝸蜗訥讷誌志謝谢豬猪貢贡輝辉邏逻鄧邓釘钉銘铭錨锚鍋锅閃闪閘闸馳驰驅驱驢驴鯊鲨鯰鲶鯷鳀鰩鳐鱷鳄鴉鸦鴞鸮鴿鸽鵡鹉鶯莺鷀鹚鸌鹱鸕鸬鸚鹦龐庞緬缅桿杆緯纬縱纵覺觉艙舱幟帜欽钦吳吴塵尘奮奋捲卷臟脏辭辞醫医鸝鹂廈厦燼烬鐸铎鯡鲱搖摇鉛铅塢坞婁娄灑洒獷犷碩硕競竞購购遞递鑄铸壘垒憲宪搶抢槍枪殺杀盃杯績绩贏赢鋒锋揮挥擲掷綜综擔担礎础頻频夠够檔档檳槟洩泄澆浇箏筝粵粤緞缎艱艰釬钎鍵键鎬镐韌韧鱘鲟撲扑劉刘吶呐嵐岚恆恒揹背撫抚朧胧櫃柜溼湿獁犸籤签菓果蔥葱藪薮財财轄辖鄒邹鄭郑鋤锄鋰锂錠锭鑲镶鑾銮颳刮髏髅龕龛償偿審审摺折樸朴潑泼猶犹稅税穀谷糧粮膚肤襯衬訶诃諸诸譜谱賺赚鱉鳖喪丧孃娘崢峥嶸嵘憤愤擄掳擱搁柵栅楓枫渾浑潔洁燻熏訓训貯贮賜赐軼轶鬱郁鰓鳃鳩鸠鴻鸿鵬鹏濫滥絡络曉晓濛蒙硯砚繽缤滯滞詮诠蹺跷雛雏簷檐鋁铝騷骚攬揽隴陇檸柠蠟蜡鞦秋韆千瀾澜練练愷恺缽钵諦谛蠶蚕飼饲髒脏剝剥夥伙淵渊瀰弥脹胀莕荇鷈䴘鷿䴙彙汇倖幸壠垄煒炜詔诏鈉钠屢屡繚缭醬酱瀨濑誠诚濬浚軾轼壢坜豊丰鵜鹈鶘鹕逕径診诊蘿萝冊册滬沪礙碍鸛鹳蠍蝎慣惯攪搅淚泪鱒鳟飽饱讚赞軒轩飆飙魷鱿墳坟謹谨滄沧糾纠畝亩鱔鳝滷卤鑑鉴瀏浏鈕钮瀧泷槳桨遲迟刪删皺皱崑昆牽牵締缔鯝鲴鰍鳅塹堑韻韵鱸鲈謎谜隕陨僱雇瓏珑穫获純纯螞蚂蠣蛎澀涩鈰铈蔔卜鍾钟闖闯綴缀兇凶絞绞醃腌窺窥轤轳顛颠嗎吗註注療疗錘锤瑩莹鯤鲲妝妆曇昙嶠峤紳绅謠谣鳧凫輿舆鰲鳌悶闷辮辫簾帘","w":{"瓩":"千瓦","呎":"英尺"},"ph":{"著名":"著名","著稱":"著称","著作":"著作","著書":"著书","著述":"著述","著錄":"著录","著者":"著者","原著":"原著","名著":"名著","巨著":"巨著","專著":"专著","論著":"论著","編著":"编著","合著":"合著","譯著":"譯著","顯著":"显著","卓著":"卓著","昭著":"昭著","土著":"土著","所著":"所著","乾隆":"乾隆","乾坤":"乾坤"}}; let tourHansMap = null, tourHansRe = null;
 function tourHans(s) {
   if (!s) return s;
   if (!tourHansMap) { const M = tourHansMap = new Map(), P = TOUR_T2S.p; for (let i = 0; i < P.length; i += 2) M.set(P[i], P[i + 1]); for (const o of [TOUR_T2S.w, TOUR_T2S.ph]) for (const [k, v] of Object.entries(o)) M.set(k, v); tourHansRe = new RegExp([...Object.keys(TOUR_T2S.ph), '[\\u3400-\\u9fff]'].join('|'), 'g'); }
@@ -3267,7 +3424,8 @@ function tourFrame(dt, dtr) {
   if (i !== R.i) { R.i = i; R.cut = true; if (!s.prep) tourPrepShot(s); tourEnv(s.time, s.weather, null); }
   tourApply(R, s, u, dt, R.cut); R.cut = false; if (R.join) tourJoinBlend(R);
   // the next view loads behind the current one, so the cut lands on a finished picture
-  if (nx && !plan.route && left < 6 && APP.frameN % 3 === 0) { if (!nx.prep && left < 5.5) tourPrepShot(nx); tourPose(nx, 0, R.tmp); const y = Math.max(R.tmp.y + nx.lift, tourTerr(R.tmp.x, R.tmp.z) + 4); tourWarm({ x: R.tmp.x, y, z: R.tmp.z }); if (APP.frameN % 30 === 0) { DEM.prefetch(R.tmp.x, R.tmp.z, DEM_MAX_Z, 1); if (left < 3.5) VEC.update(R.tmp.look ? R.tmp.tx : R.tmp.x, R.tmp.look ? R.tmp.tz : R.tmp.z, 0); } }
+  const lead = plan.imgOld ??= plan.place && imgOldAt(plan.place.lat, plan.place.lon) ? 14 : 6;
+  if (nx && !plan.route && left < lead && APP.frameN % 3 === 0) { if (!nx.prep && left < lead - 0.5) tourPrepShot(nx); tourPose(nx, 0, R.tmp); const y = Math.max(R.tmp.y + nx.lift, tourTerr(R.tmp.x, R.tmp.z) + 4); tourWarm({ x: R.tmp.x, y, z: R.tmp.z }); if (APP.frameN % 30 === 0) { DEM.prefetch(R.tmp.x, R.tmp.z, DEM_MAX_Z, 1); if (left < 3.5) VEC.update(R.tmp.look ? R.tmp.tx : R.tmp.x, R.tmp.look ? R.tmp.tz : R.tmp.z, 0); } }
   // dip to black over cuts, in at the start and out at the end
   let f = 0; if (i > 0 && (!plan.route || s.dip)) f = Math.max(f, (s.envCut ? 1 : 0.85) * (1 - since / (s.envCut ? 0.8 : 0.32))); if (nx && (!plan.route || nx.dip)) f = Math.max(f, (nx.envCut ? 1 : 0.85) * (1 - left / (nx.envCut ? 0.55 : 0.22)));
   if (i === 0) f = Math.max(f, 1 - tt / 1.4); if (!nx) f = Math.max(f, 1 - (plan.dur - tt) / 1.6); if (plan.route) f = Math.max(f, R.rfade || 0); if (R.join) f = 0; R.fade = clamp(f, 0, 1); tourFade(R.fade);
@@ -4240,7 +4398,7 @@ function dramaGrade() {   // a stronger golden hour than the viewer's settings: 
 
 /* ---------- weather and light for a shot ---------- */
 function dramaFx(fx, s) {
-  DRAMA.fx = fx;
+  DRAMA.fx = fx; const sl = fx.snowLine ?? null; if (sl !== (DRAMA.snowAt ?? null)) { DRAMA.snowAt = sl; applySeason(); }      // 12-25: the snow line of a shot came one shot late
   // ordinary clouds: base, cover, kind
   if (fx.cloud) { const c = fx.cloud, cu = clouds.material.uniforms; if (c.base != null) { APP.cloudBase = c.base; clouds.position.y = c.base; TERRAIN_U.uCloud.value.w = c.base; } if (c.cover != null) { cu.uCover.value = c.cover; TERRAIN_U.uCloud.value.x = c.cover; clouds.visible = c.cover > 0.03; } if (c.kind) { const sharp = c.kind === 'cumulus' ? 1 : c.kind === 'mixed' ? 0.55 : 0.12; cu.uSharp.value = sharp; TERRAIN_U.uCloud.value.z = sharp; } }
   // sea of clouds
@@ -4278,13 +4436,28 @@ function dramaSea(o) {
       fragmentShader: `#include <common>
         #include <fog_pars_fragment>
         #include <logdepthbuf_pars_fragment>
-        uniform vec3 uSun, uSunCol, uShade; uniform float uEdge, uTop, uThick; varying vec3 vW; varying float vD;
+        uniform vec3 uSun, uSunCol, uShade; uniform float uEdge, uTop, uThick, uTime; varying vec3 vW; varying float vD;
+        float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+        float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*f*(f*(f*6.0-15.0)+10.0); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
+        float puff(vec2 p){ float a = 2.0 * vn(p) - 1.0; return min(1.0, sqrt(a * a + 0.012) * 1.25 - 0.10); }
+        /* 12-26: film 213, from close by the deck was one flat colour with faint triangles (its mesh has cells of 150 m). The billows are now shaped
+           here, pixel by pixel: rounded heads of about 1,100, 520, 210, 84 and 26 m with creases between them, lit from the sun's side, darker in the
+           creases. Heads smaller than two pixels fade out, so that nothing glitters far away. */
+        float bill(vec2 x, float px){
+          x += vec2(uTime * 9.0, uTime * 3.4); vec2 k = vec2(vn(x / 510.0), vn(x / 510.0 + 9.0)) - 0.5; x += 190.0 * k;
+          float s = 70.0 * vn(x / 1100.0 + 2.0) + 62.0 * puff(x / 520.0);
+          x = mat2(0.80, 0.60, -0.60, 0.80) * x + 60.0 * (vec2(vn(x / 170.0), vn(x / 170.0 + 4.0)) - 0.5);
+          s += 26.0 * puff(x / 210.0 + 3.7) * (1.0 - smoothstep(50.0, 100.0, px)); s += 9.0 * puff(x / 84.0 + 1.3) * (1.0 - smoothstep(20.0, 40.0, px));
+          s += 3.0 * vn(x / 26.0 + 5.1) * (1.0 - smoothstep(6.0, 13.0, px)); return s; }
         void main(){
           #include <logdepthbuf_fragment>
-          vec3 n = normalize(cross(dFdx(vW), dFdy(vW))); if (n.y < 0.0) n = -n;
-          float lam = clamp(dot(n, normalize(uSun)) * 0.6 + 0.4, 0.0, 1.0), top = clamp((vW.y - (uTop - uThick)) / uThick, 0.0, 1.0);
-          vec3 v = normalize(cameraPosition - vW); float back = pow(clamp(dot(-v, normalize(uSun)), 0.0, 1.0), 6.0);
-          vec3 col = mix(uShade, uSunCol, lam * (0.45 + 0.55 * top)) + uSunCol * back * 0.35 * top;
+          float px = max(length(dFdx(vW.xz)), length(dFdy(vW.xz))) * 0.5, e = clamp(px, 3.0, 60.0);
+          float b0 = bill(vW.xz, px), bx = bill(vW.xz + vec2(e, 0.0), px), bz = bill(vW.xz + vec2(0.0, e), px);
+          vec3 n = normalize(vec3((b0 - bx) / e, 1.0, (b0 - bz) / e)), sd = normalize(uSun), v = normalize(cameraPosition - vW);
+          vec3 sl = normalize(vec3(sd.x, max(sd.y, 0.10), sd.z));      // the sun at the horizon still grazes the heads
+          float lam = clamp(dot(n, sl) * 0.95 + 0.20, 0.0, 1.0), deep = smoothstep(20.0, 125.0, b0), top = clamp((vW.y - (uTop - uThick)) / uThick, 0.0, 1.0);
+          float back = pow(clamp(dot(-v, sd), 0.0, 1.0), 6.0);
+          vec3 col = mix(uShade * mix(0.72, 1.0, deep), uSunCol, lam * (0.30 + 0.45 * deep + 0.25 * top)) + uSunCol * back * 0.35 * top * (0.5 + 0.5 * deep);
           float a = smoothstep(0.05, 0.35, vD) * clamp(1.0 - length(vW.xz - cameraPosition.xz) / uEdge, 0.0, 1.0);
           gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
@@ -5134,6 +5307,20 @@ function worksResample(pts, step) {   // a polyline (with heights) smoothed twic
   return out;
 }
 function worksGround(x, z) { const h = DEM.heightAt(x, z); return Number.isFinite(h) ? Math.max(h, 0) : null; }
+/* k 'truss': a railway bridge of equal steel trusses with a bent upper chord, from a to b (y = the lower chord): lower and upper chords, end posts, uprights, diagonals, cross-pieces above, sleepers' deck; piers under every joint */
+const worksExpand = p => {
+  if (p.k !== 'truss') return [p];
+  const out = [], { a, b, spans = 1, gap = 0.7, n = 8, w = 5, h = [7.4, 10.4], t = 0.42, col = '#8d9296', grp = 'truss' } = p, D = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(D[0], D[1]), S = L / spans, u = [D[0] / L, D[1] / L], v = [u[1], -u[0]];
+  const at = (s, x, y) => [a[0] + u[0] * s + v[0] * x, a[1] + u[1] * s + v[1] * x, a[2] + D[2] * s / L + y].map(q => Math.round(q * 100) / 100), beam = (A, B, k = 1) => out.push({ k: 'beam', a: A, b: B, w: t * k, d: t * k, col, grp });
+  for (let i = 0; i < spans; i++) { const s0 = i * S + gap / 2, l = S - gap, X = j => s0 + l * j / n, H = j => j <= 0 || j >= n ? 0 : h[0] + (h[1] - h[0]) * Math.sin(Math.PI * (j - 1) / Math.max(1, n - 2));
+    for (const x of [-w / 2, w / 2]) { beam(at(X(0), x, 0), at(X(n), x, 0), 1.25);
+      for (let j = 0; j < n; j++) beam(at(X(j), x, H(j)), at(X(j + 1), x, H(j + 1)), 1.25);
+      for (let j = 1; j < n; j++) { beam(at(X(j), x, 0), at(X(j), x, H(j)), 0.8); if (j < n / 2) beam(at(X(j), x, H(j)), at(X(j + 1), x, 0), 0.7); else if (j > n / 2) beam(at(X(j), x, H(j)), at(X(j - 1), x, 0), 0.7); } }
+    for (let j = 1; j < n; j++) beam(at(X(j), -w / 2, H(j)), at(X(j), w / 2, H(j)), 0.7); }
+  out.push({ k: 'deck', p: [at(0, 0, 0.35), at(L / 2, 0, 0.35), at(L, 0, 0.35)], w: w - 0.8, t: 0.7, lanes: 1, tex: 'concrete', side: '#6f6a62', grp, step: 20 });
+  if (p.pier) for (let i = 0; i <= spans; i++) { const c = at(i * S, 0, -0.4), y0 = p.pier.y0 ?? 4; out.push({ k: 'beam', a: [c[0], c[1], y0], b: [c[0], c[1], c[2]], w: p.pier.w || 3.4, d: p.pier.d || 8, w1: (p.pier.w || 3.4) * 0.85, d1: (p.pier.d || 8) * 0.88, roll: Math.round((90 - Math.atan2(u[0], u[1]) * 180 / Math.PI) * 10) / 10, col: p.pier.col || '#9c6a52', grp }); }
+  return out;
+};
 Object.assign(DRAMA_BUILD, {
   works(o) {
     const g = new THREE.Group(), [x, z] = toLocal(o.lat, o.lon), mats = {}, beams = {}, G = {}, CL = {}, lines = [];
@@ -5143,7 +5330,7 @@ Object.assign(DRAMA_BUILD, {
     if (renderer && !renderer.localClippingEnabled) renderer.localClippingEnabled = true;
     const W = (e, n) => [x + e, z - n];   // a part's (e, n) on the map
     g.position.set(x, 0, z);
-    for (const p of o.parts || []) {
+    for (const p of (o.parts || []).flatMap(worksExpand)) {
       const K = p.grp || (Array.isArray(p) ? p[9] : null) || 'main', GG = grp(K);
       if (p.k === 'deck') {
         const S = worksResample(p.p, p.step || 6), w = p.w || 12, t = p.t ?? 2.5, n = S.length, kind = p.tex || 'asphalt';
@@ -6540,18 +6727,18 @@ function lakeLevel(cls, rings, hs, tb) {
       if (!pointInRing(x, z, outer)) continue; let hole = false; for (let k = 1; k < rings.length && !hole; k++) hole = pointInRing(x, z, rings[k]); if (hole) continue;
       const y = DEM.heightAt(x, z); if (y > -500) ins.push(y);                                  // far below is a hole in the elevation data
     }
-    if (ins.length < 6) return river && hs.length > 3 && hs[Math.floor((hs.length - 1) * 0.9)] - hs[Math.floor((hs.length - 1) * 0.1)] > 2.5 ? 0 : p30;
+    if (ins.length < 6) return river && hs.length > 3 && hs[Math.floor((hs.length - 1) * 0.9)] - hs[Math.floor((hs.length - 1) * 0.1)] > 2.5 ? -0 : p30;
     ins.sort((a, b) => a - b); const q = f => ins[Math.min(ins.length - 1, Math.floor(f * (ins.length - 1)))];
     /* 12-21: 154 高屏溪 and 48 馬拉河. A river's bed falls and, where it is braided, rolls: inside the outlines of the 高屏溪 the ground spans 4–8 m
        in one 2.25 km tile (the Mara 4–11 m). A level sheet near the top of that stood 5–9 m over the bed as a flat blue plate, cut straight where
        two tiles' levels differed. Where the ground inside a river's outline is not level (more than 2.5 m between its 10th and 90th percentile)
        there is no sheet: the satellite picture shows the river, its channels, bars and bridges. A river whose bed is level keeps its sheet. */
     const rough = q(0.9) - q(0.1);
-    if (river) return rough > 2.5 ? 0 : Math.max(p30, Math.min(q(0.9) + 0.3, p30 + 5));
+    if (river) return rough > 2.5 ? -0 : Math.max(p30, Math.min(q(0.9) + 0.3, p30 + 5));
     const med = q(0.5);
     /* 12-21: a pond smaller than 6 ha that lies wholly inside one tile, on ground that is not level in the elevation data (154: a 1 ha pond
        whose ground spans 13–21 m), stood as a slab on its low side (the parallelogram at 5:03). It gets no sheet either. */
-    if (tb && ins.length * st * st < 60000 && Math.max(rough, q(0.95) - med) > 3 && !outer.some(([x, z]) => x <= tb.X0 + 1 || x >= tb.X1 - 1 || z <= tb.Z0 + 1 || z >= tb.Z1 - 1)) return 0;
+    if (tb && ins.length * st * st < 60000 && Math.max(rough, q(0.95) - med) > 3 && !outer.some(([x, z]) => x <= tb.X0 + 1 || x >= tb.X1 - 1 || z <= tb.Z0 + 1 || z >= tb.Z1 - 1)) return -0;   // -0 means 'no sheet' (12-25)
     return Math.max(med + 1.0, Math.min(q(0.95) + 0.5, med + 12));   // +1 m: the lake surface in the elevation data wavers by about a metre from tile to tile (12-04)
   } catch { return p30; }
 }
@@ -6740,7 +6927,7 @@ function seaMaskTick() {
   const M = SEAMASK, R = TERRAIN_U.uSeaMaskR.value;
   if (!(TOUR.on && APP.oceanNear) || !VEC.url || typeof document === 'undefined') { R.w = 0; return; }
   seaMaskTex();
-  const geo = GEO.mx0 + ',' + GEO.my0;
+  const bare = !!(DRAMA.on && DRAMA.plan?.drama?.noLake), geo = GEO.mx0 + ',' + GEO.my0 + (bare ? ',n' : '');   // bare: a film whose rivers and lakes are shown by the satellite picture
   if (geo !== M.geo) { M.geo = geo; M.z12.clear(); M.z14.clear(); M.todo.length = 0; M.cx = NaN; }
   const px = camera.position.x, pz = camera.position.z;
   if (!(Math.abs(px - M.cx) < M.S / 4 && Math.abs(pz - M.cz) < M.S / 4)) { M.cx = Math.round(px / 250) * 250; M.cz = Math.round(pz / 250) * 250; M.full = true; }
@@ -6750,7 +6937,10 @@ function seaMaskTick() {
   // the zoom-14 water the drone has loaded: the sea, and water below 5 m (harbours, lagoons, ponds, river mouths)
   for (const [key, t] of VEC.tiles) {
     if (t.state !== 2 || !t.waterPolys || M.z14.has(key)) continue;
-    const polys = t.waterPolys.filter(w => w.cls === 'ocean' || (w.cls !== 'swimming_pool' && w.level < 5)).map(w => w.rings);
+    /* 12-25: 179 高屏溪攔河堰 — a river or pond that has no water sheet (level -0, see lakeLevel; or a film with noLake) was still painted into the
+       mask as low water: its ground was cut out wherever the picture looked like water, and the sea surface far below showed as blue patches with
+       stepped edges, a whole reach of the river below the weir. Such water stays out of the mask: the satellite picture shows it. */
+    const polys = t.waterPolys.filter(w => w.cls === 'ocean' || (!bare && w.cls !== 'swimming_pool' && w.level < 5 && !Object.is(w.level, -0))).map(w => w.rings);
     M.z14.set(key, { b: tileBounds(VEC.z, t.x, t.y), polys }); M.todo.push(key);
   }
   if (M.full) {

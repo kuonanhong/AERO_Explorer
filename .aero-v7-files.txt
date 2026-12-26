@@ -315,7 +315,9 @@ data/tours/i18n/ko/unesco-672.json
 data/tours/i18n/ko/unesco-75.json
 data/tours/index.json
 data/tours/jp-x-fujisan.json
+data/tours/jp-x-kamikochi-hotaka.json
 data/tours/kr-x-hallasan.json
+data/tours/kr-x-seoraksan.json
 data/tours/listing-asia-new-bay.json
 data/tours/listing-buwanrer6.json
 data/tours/listing-dazhi.json
@@ -361,6 +363,8 @@ data/tours/tw-x-cijin.json
 data/tours/tw-x-dagangshan.json
 data/tours/tw-x-daliao.json
 data/tours/tw-x-dalongtian-park.json
+data/tours/tw-x-dapeng-bay.json
+data/tours/tw-x-dashu.json
 data/tours/tw-x-eighteen-arhats.json
 data/tours/tw-x-fengshan-oldcity.json
 data/tours/tw-x-gangshan.json
@@ -370,6 +374,7 @@ data/tours/tw-x-guanyin-dashe.json
 data/tours/tw-x-guoling-park.json
 data/tours/tw-x-harbour-tunnel.json
 data/tours/tw-x-hehuan-peaks.json
+data/tours/tw-x-hengchun.json
 data/tours/tw-x-hunei.json
 data/tours/tw-x-jiaming-lake.json
 data/tours/tw-x-jiaxian.json
@@ -380,6 +385,7 @@ data/tours/tw-x-kenting-eluanbi.json
 data/tours/tw-x-kenting-national-park.json
 data/tours/tw-x-kinmen.json
 data/tours/tw-x-lianchitan-zuoying.json
+data/tours/tw-x-liding-penji.json
 data/tours/tw-x-lilongshan.json
 data/tours/tw-x-lingya.json
 data/tours/tw-x-linyuan.json
@@ -393,6 +399,7 @@ data/tours/tw-x-moon-world.json
 data/tours/tw-x-mudan-reservoir.json
 data/tours/tw-x-namasia.json
 data/tours/tw-x-nanheng-taoyuan.json
+data/tours/tw-x-nanhu-mountain.json
 data/tours/tw-x-nanhua-dam.json
 data/tours/tw-x-niaosong.json
 data/tours/tw-x-old-iron-bridge.json
@@ -403,6 +410,7 @@ data/tours/tw-x-qianzhen.json
 data/tours/tw-x-qiaotou-sugar.json
 data/tours/tw-x-qieding-wetland.json
 data/tours/tw-x-qiling-traverse.json
+data/tours/tw-x-qishan.json
 data/tours/tw-x-qiwei.json
 data/tours/tw-x-renwu.json
 data/tours/tw-x-shanlin.json
@@ -410,7 +418,9 @@ data/tours/tw-x-shoushan.json
 data/tours/tw-x-sizihwan-hamasen.json
 data/tours/tw-x-south-link-rail.json
 data/tours/tw-x-suantou-eco-park.json
+data/tours/tw-x-suantou.json
 data/tours/tw-x-sun-moon-lake.json
+data/tours/tw-x-taroko-qingshui.json
 data/tours/tw-x-tengzhi.json
 data/tours/tw-x-wushantou-dam.json
 data/tours/tw-x-wutai.json
@@ -498,7 +508,9 @@ data/tours_long/drama-guanyin-cuiping-sunset.json
 data/tours_long/drama-kaohsiung-harbour-sun.json
 data/tours_long/index.json
 data/tours_long/jp-x-fujisan.json
+data/tours_long/jp-x-kamikochi-hotaka.json
 data/tours_long/kr-x-hallasan.json
+data/tours_long/kr-x-seoraksan.json
 data/tours_long/tw-376550000a_003128.json
 data/tours_long/tw-397000000a_000026.json
 data/tours_long/tw-397000000a_000056.json
@@ -517,6 +529,8 @@ data/tours_long/tw-x-cijin.json
 data/tours_long/tw-x-dagangshan.json
 data/tours_long/tw-x-daliao.json
 data/tours_long/tw-x-dalongtian-park.json
+data/tours_long/tw-x-dapeng-bay.json
+data/tours_long/tw-x-dashu.json
 data/tours_long/tw-x-eighteen-arhats.json
 data/tours_long/tw-x-fengshan-oldcity.json
 data/tours_long/tw-x-gangshan.json
@@ -526,6 +540,7 @@ data/tours_long/tw-x-guanyin-dashe.json
 data/tours_long/tw-x-guoling-park.json
 data/tours_long/tw-x-harbour-tunnel.json
 data/tours_long/tw-x-hehuan-peaks.json
+data/tours_long/tw-x-hengchun.json
 data/tours_long/tw-x-hunei.json
 data/tours_long/tw-x-jiaming-lake.json
 data/tours_long/tw-x-jiaxian.json
@@ -534,6 +549,7 @@ data/tours_long/tw-x-kaohsiung-metro-park.json
 data/tours_long/tw-x-kaoping-bridge.json
 data/tours_long/tw-x-kenting-eluanbi.json
 data/tours_long/tw-x-lianchitan-zuoying.json
+data/tours_long/tw-x-liding-penji.json
 data/tours_long/tw-x-lilongshan.json
 data/tours_long/tw-x-lingya.json
 data/tours_long/tw-x-linyuan.json
@@ -547,6 +563,7 @@ data/tours_long/tw-x-moon-world.json
 data/tours_long/tw-x-mudan-reservoir.json
 data/tours_long/tw-x-namasia.json
 data/tours_long/tw-x-nanheng-taoyuan.json
+data/tours_long/tw-x-nanhu-mountain.json
 data/tours_long/tw-x-nanhua-dam.json
 data/tours_long/tw-x-niaosong.json
 data/tours_long/tw-x-old-iron-bridge.json
@@ -555,13 +572,16 @@ data/tours_long/tw-x-qianzhen.json
 data/tours_long/tw-x-qiaotou-sugar.json
 data/tours_long/tw-x-qieding-wetland.json
 data/tours_long/tw-x-qiling-traverse.json
+data/tours_long/tw-x-qishan.json
 data/tours_long/tw-x-qiwei.json
 data/tours_long/tw-x-renwu.json
 data/tours_long/tw-x-shanlin.json
 data/tours_long/tw-x-shoushan.json
 data/tours_long/tw-x-sizihwan-hamasen.json
 data/tours_long/tw-x-south-link-rail.json
+data/tours_long/tw-x-suantou.json
 data/tours_long/tw-x-sun-moon-lake.json
+data/tours_long/tw-x-taroko-qingshui.json
 data/tours_long/tw-x-tengzhi.json
 data/tours_long/tw-x-wushantou-dam.json
 data/tours_long/tw-x-wutai.json
