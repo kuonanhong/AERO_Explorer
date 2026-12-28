@@ -352,6 +352,7 @@ data/tours/tw-397000000a_000625.json
 data/tours/tw-397000000a_000637.json
 data/tours/tw-a15010100h_000041.json
 data/tours/tw-x-agongdian.json
+data/tours/tw-x-alangyi-xuhai.json
 data/tours/tw-x-alishan.json
 data/tours/tw-x-asia-new-bay.json
 data/tours/tw-x-banpingshan.json
@@ -409,6 +410,7 @@ data/tours/tw-x-pier2-art-center.json
 data/tours/tw-x-qianzhen.json
 data/tours/tw-x-qiaotou-sugar.json
 data/tours/tw-x-qieding-wetland.json
+data/tours/tw-x-qilai-peaks.json
 data/tours/tw-x-qiling-traverse.json
 data/tours/tw-x-qishan.json
 data/tours/tw-x-qiwei.json
@@ -518,6 +520,7 @@ data/tours_long/tw-397000000a_000586.json
 data/tours_long/tw-397000000a_000625.json
 data/tours_long/tw-397000000a_000637.json
 data/tours_long/tw-x-agongdian.json
+data/tours_long/tw-x-alangyi-xuhai.json
 data/tours_long/tw-x-alishan.json
 data/tours_long/tw-x-asia-new-bay.json
 data/tours_long/tw-x-banpingshan.json
@@ -571,6 +574,7 @@ data/tours_long/tw-x-pier2-art-center.json
 data/tours_long/tw-x-qianzhen.json
 data/tours_long/tw-x-qiaotou-sugar.json
 data/tours_long/tw-x-qieding-wetland.json
+data/tours_long/tw-x-qilai-peaks.json
 data/tours_long/tw-x-qiling-traverse.json
 data/tours_long/tw-x-qishan.json
 data/tours_long/tw-x-qiwei.json
